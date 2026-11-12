@@ -8,7 +8,7 @@
 - 分类：Productivity
 - 版本：以 `extension/manifest.json` 为准
 - 打包：`npm run package` → `artifacts/page-memory-*.zip`
-- 隐私政策 URL：`https://bearcatty.github.io/page-memory/privacy.html`
+- 隐私政策 URL：`https://cdn.jsdelivr.net/gh/bearcatty/page-memory@main/privacy.html`
 - 代码仓库：`https://github.com/bearcatty/page-memory`
 
 ## 商店短描述（≤132 字建议）

@@ -85,7 +85,7 @@ document.getElementById("revoke").onclick = async () => {
   await chrome.runtime.sendMessage({type: "REVOKE_HOST_ACCESS"});
   await refresh();
 };
-document.getElementById("privacy").href = "https://bearcatty.github.io/page-memory/privacy.html";
+document.getElementById("privacy").href = "https://cdn.jsdelivr.net/gh/bearcatty/page-memory@main/privacy.html";
 
 // Opening the popup is an explicit user gesture: save the active tab in default (click) mode.
 refresh()
