@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>拾页 · 隐私政策</title>
+  <style>
+    :root { color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; }
+    body { margin: 0; background: #f7f5fb; color: #3f3550; line-height: 1.7; }
+    main { max-width: 760px; margin: 0 auto; padding: 48px 20px 80px; }
+    h1 { font-size: 2rem; margin: 0 0 8px; }
+    h2 { font-size: 1.2rem; margin-top: 2rem; }
+    .meta { color: #8a7c9b; font-size: .95rem; }
+    a { color: #6d5efc; }
+    .card { background: #fff; border-radius: 16px; padding: 28px; box-shadow: 0 10px 30px rgba(88,70,130,.06); }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>拾页（Page Memory）隐私政策</h1>
+    <p class="meta">生效日期：2026-11-12 · 适用产品：Chrome 扩展「拾页 · 浏览记忆」</p>
+
+    <p>拾页帮助你在本地保存浏览过的网页内容，便于稍后找回。我们重视最小化权限与本地优先：默认不会读取你访问的所有网站。</p>
+
+    <h2>1. 我们收集什么</h2>
+    <p>扩展可能保存以下<strong>仅存于你本机浏览器</strong>的信息：</p>
+    <ul>
+      <li>网页地址（URL）、标题、站点名、作者（如可提取）</li>
+      <li>提取到的正文文本、摘要、主题标签、访问时间</li>
+      <li>你设置的偏好：暂停开关、排除域名、提醒开关、自定义标签、归档/长期保留状态</li>
+    </ul>
+    <p>扩展<strong>不会</strong>要求你创建账号，也<strong>不会</strong>默认收集姓名、邮箱、支付信息或精确地理位置。</p>
+
+    <h2>2. 何时才会读取网页</h2>
+    <ul>
+      <li><strong>默认模式（点击采集）</strong>：只有在你点击扩展图标，或在弹窗中点击「保存当前页」时，才会读取<strong>当前标签页</strong>的可提取内容。</li>
+      <li><strong>可选模式（全站自动）</strong>：仅当你在弹窗中主动开启「所有网站自动记录」，并同意 Chrome 的网站访问权限后，扩展才会在你打开的 HTTP(S) 网页前台停留时自动保存。</li>
+      <li>你可以随时关闭全站自动，恢复为点击采集。</li>
+      <li>隐身窗口、Chrome 内部页面、以及你排除的域名不会被采集。</li>
+    </ul>
+
+    <h2>3. 数据存在哪里、如何使用</h2>
+    <ul>
+      <li>数据保存在本机 Chrome 的扩展存储 / IndexedDB 中，用于展示、搜索、回顾、导出与导入。</li>
+      <li>摘要与主题由本地规则生成，不上传到开发者服务器，也不调用第三方云端 AI。</li>
+      <li>扩展本身<strong>不上传</strong>你的浏览正文、历史或设置到我们的服务器；当前版本也没有开发者运营的云同步。</li>
+    </ul>
+
+    <h2>4. 权限说明</h2>
+    <ul>
+      <li><code>activeTab</code> / <code>scripting</code>：在你点击扩展时，保存当前页。</li>
+      <li><code>storage</code> / <code>unlimitedStorage</code>：在本机保存记录与设置。</li>
+      <li><code>tabs</code>：识别当前标签页状态，用于保存与展示。</li>
+      <li><code>alarms</code> / <code>notifications</code>：可选的昨日回顾提醒。</li>
+      <li><code>optional_host_permissions（http/https）</code>：仅在你主动开启全站自动记录时才会请求。</li>
+    </ul>
+
+    <h2>5. 第三方代码</h2>
+    <p>正文提取使用本地打包的 Mozilla Readability（Apache-2.0）。它在你的浏览器内运行，不会因此把内容发送给 Mozilla 或我们。</p>
+
+    <h2>6. 你的控制权</h2>
+    <ul>
+      <li>随时暂停保存、排除域名、删除单条记录、清空或卸载扩展（卸载会移除本地扩展数据）。</li>
+      <li>可导出 / 导入 JSON 备份；请自行妥善保管导出文件。</li>
+      <li>可关闭通知提醒。</li>
+    </ul>
+
+    <h2>7. 数据分享与销售</h2>
+    <p>我们不出售你的个人浏览数据。因为数据默认只留在本机，开发者侧也没有可用于出售或广告追踪的浏览正文库。</p>
+
+    <h2>8. 儿童隐私</h2>
+    <p>本扩展不对儿童提供专门服务，也不故意收集儿童的个人信息。</p>
+
+    <h2>9. 政策更新</h2>
+    <p>若隐私实践发生实质变化，我们会更新本页面并调整「生效日期」。重大变更时，建议在扩展商店说明或仓库发布说明中提示。</p>
+
+    <h2>10. 联系方式</h2>
+    <p>如有隐私相关问题，请通过 GitHub 仓库 Issues 联系：<a href="https://github.com/bearcatty/page-memory/issues">https://github.com/bearcatty/page-memory/issues</a></p>
+    <p>源码与本政策文本：<a href="https://github.com/bearcatty/page-memory">https://github.com/bearcatty/page-memory</a></p>
+  </main>
+</body>
+</html>

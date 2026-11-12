@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "拾页 · 浏览记忆",
+  "version": "0.2.0",
+  "description": "默认点击插件保存当前页；也可自行开启全站自动记录。正文只保存在本机。",
+  "minimum_chrome_version": "120",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "alarms",
+    "notifications",
+    "tabs",
+    "scripting",
+    "activeTab"
+  ],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "拾页 · 点击保存当前页",
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'"
+  }
+}

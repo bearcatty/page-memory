@@ -1,0 +1,8 @@
+node_modules/
+artifacts/
+*.zip
+.DS_Store
+extension.zip
+npm-debug.log*
+.idea/
+.vscode/

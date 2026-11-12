@@ -1,0 +1,20 @@
+{
+  "name": "chrome-memory",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Click to save the current page locally; optional all-site auto capture.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "node scripts/check.mjs",
+    "preview": "node scripts/preview.mjs",
+    "package": "node scripts/package.mjs",
+    "smoke": "node scripts/smoke-extension.mjs"
+  },
+  "dependencies": {
+    "@mozilla/readability": "0.6.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.22.3"
+  }
+}

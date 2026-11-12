@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><title>拾页</title><link rel="stylesheet" href="popup.css"></head><body>
+  <header><span class="logo">拾</span><div><strong>拾页</strong><small>默认点击保存 · 可选全站自动</small></div></header>
+  <div class="status"><span id="dot"></span><div><strong id="status-label">点击后采集当前页</strong><p id="current-status">正在读取保存状态…</p></div></div>
+  <div class="stats"><div><strong id="total">—</strong><span>已留住的网页</span></div><div><strong id="today">—</strong><span>今日阅读</span></div></div>
+  <button id="save" type="button">保存当前页</button>
+  <button id="open" class="secondary" type="button">打开我的记忆空间 ↗</button>
+  <button id="pause" class="secondary" type="button">暂停保存</button>
+  <div class="mode">
+    <strong>采集范围</strong>
+    <p id="mode-copy">默认仅在你点击插件时保存当前网页，更符合最小权限。</p>
+    <button id="grant" class="secondary" type="button">开启：所有网站自动记录</button>
+    <button id="revoke" class="secondary danger" type="button" hidden>关闭全站自动，改回点击采集</button>
+  </div>
+  <footer>正文仅保存在本机 · <a id="privacy" href="#" target="_blank" rel="noopener noreferrer">隐私政策</a></footer>
+  <script type="module" src="popup.js"></script>
+</body></html>

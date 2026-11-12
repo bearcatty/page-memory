@@ -1,0 +1,15 @@
+# 拾页（Page Memory）隐私政策
+
+生效日期：2026-11-12
+
+正式网页版（提交 Chrome Web Store 时使用）：
+[https://bearcatty.github.io/page-memory/privacy.html](https://bearcatty.github.io/page-memory/privacy.html)
+
+## 摘要
+
+- 默认模式：只有你点击扩展时，才读取并保存**当前标签页**。
+- 可选模式：你可主动开启「所有网站自动记录」；可随时关闭。
+- 数据只保存在本机浏览器；当前版本不上云、不建账号、不卖数据。
+- 正文提取在本地完成（Mozilla Readability）。
+
+完整条款见 `privacy.html`。

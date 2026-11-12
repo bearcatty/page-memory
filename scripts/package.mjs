@@ -1,0 +1,13 @@
+import {execFileSync} from "node:child_process";
+import {dirname, resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {mkdir, rm} from "node:fs/promises";
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+execFileSync(process.execPath, [resolve(root, "scripts/check.mjs")], {stdio: "inherit"});
+await mkdir(resolve(root, "artifacts"), {recursive: true});
+const {readFile} = await import("node:fs/promises");
+const manifest = JSON.parse(await readFile(resolve(root, "extension/manifest.json"), "utf8"));
+const target = resolve(root, `artifacts/page-memory-${manifest.version}.zip`);
+await rm(target, {force: true});
+execFileSync("/usr/bin/zip", ["-qr", target, "."], {cwd: resolve(root, "extension")});
+console.log(target);
