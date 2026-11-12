@@ -1,0 +1,105 @@
+# AGENTS.md — 维护指南（给后续 Agent）
+
+本文件是 Page Memory /「拾页」的维护入口。改代码前先读完「硬约束」，再动权限与采集相关逻辑。
+
+## 项目是什么
+
+- Chrome MV3 扩展：把网页正文保存在**本机** IndexedDB，供搜索与回顾。
+- 仓库：https://github.com/bearcatty/page-memory
+- 本地路径常见为：`idea/chrome-memory/`（独立 git 仓库，不要提交到上层 `work/` 大仓库）
+- 当前版本以 `extension/manifest.json` 的 `version` 为准（现为 `0.2.0`）
+
+## 硬约束（合规 / 审核）
+
+1. **默认不得全站采集。**  
+   - 禁止在 `manifest.json` 添加默认 `host_permissions`。  
+   - 禁止默认注册全站 `content_scripts`。  
+   - 全站能力只能走 `optional_host_permissions`，由用户在弹窗里主动开启/关闭。
+2. **默认模式 = 点击采集。**  
+   依赖 `activeTab` + `scripting`：用户点击插件或「保存当前页」时，才注入并保存**当前标签页**。
+3. **数据不上云。**  
+   无账号、无自建同步后端；摘要/主题为本地规则。改动若引入联网上传，必须先改 `privacy.html` / `PRIVACY.md` 并更新商店披露。
+4. `scripts/check.mjs` 会断言「无默认 host_permissions / 无 content_scripts」。不要删这些检查来“图方便”。
+
+## 目录地图
+
+```
+extension/           # 真正打包上传的扩展根目录
+  manifest.json      # MV3；版本号只在这里升（package 脚本读它）
+  background.js      # service worker：权限、注入、保存入口
+  capture.js         # 页面内采集（编程注入，非默认 content_script）
+  core.js            # URL/摘要/搜索/mergeCapture 纯逻辑
+  db.js              # IndexedDB
+  popup.*            # 弹窗：点击保存 + 开关全站自动
+  app.*              # 管理页（知识库 UI）
+  vendor/Readability.js  # 由 npm run check/package 从 node_modules 同步
+scripts/
+  check.mjs          # 语法 + 合规断言 + 同步 Readability
+  package.mjs        # → artifacts/page-memory-<version>.zip
+  preview.mjs        # 无扩展权限的管理页预览
+  smoke-extension.mjs# 本机 Chrome：验证默认不自动采 + 注入被拒 + 本地可写库
+docs/
+  chrome-web-store.md # 商店文案与权限说明
+  MAINTENANCE.md      # 更细的架构与变更清单
+privacy.html         # 对外隐私政策（商店 URL）
+PRIVACY.md           # 隐私政策摘要
+AGENTS.md            # 本文件
+```
+
+## 常用命令
+
+```bash
+npm install
+npm test              # core 纯逻辑
+npm run check         # 合规 + JS 语法 + 同步 Readability
+npm run preview       # http://127.0.0.1:4173 演示管理页
+npm run smoke         # 需本机 Google Chrome；验证权限模型
+npm run package       # 产出 artifacts/page-memory-*.zip（勿把 zip 提交进 git）
+```
+
+## 采集模式怎么工作
+
+| 模式 | 何时采集 | 实现要点 |
+| --- | --- | --- |
+| 默认·点击 | 打开 popup / 点「保存当前页」 | `CAPTURE_ACTIVE_TAB` → `scripting.executeScript` 注入 `Readability.js`+`capture.js` → `__shiyeCaptureNow()` |
+| 可选·全站自动 | 用户授权后，HTTP(S) 页 `complete`/切换前台 | `permissions.contains(http/https)` 为真时，`tabs.onUpdated` / `onActivated` 才注入 |
+| 暂停 | 设置 `paused: true` | background 与 capture 均跳过写入 |
+
+消息类型（background）：
+
+- `CAPTURE_PAGE` — 内容脚本上报一页
+- `CAPTURE_ACTIVE_TAB` — 点击采集当前标签
+- `HOST_ACCESS_STATUS` / `REQUEST_HOST_ACCESS` / `REVOKE_HOST_ACCESS` — 可选全站权限
+- `OPEN_LIBRARY` — 打开 `app.html`
+- `PAGE_SAVED` — 写入成功后广播，管理页刷新
+
+## 改代码时的检查清单
+
+发布前或交回用户前，至少：
+
+1. `npm test && npm run check`
+2. 若动到权限/注入/background/capture：再跑 `npm run smoke`
+3. 若行为或数据流有隐私相关变化：同步改 `privacy.html`、`PRIVACY.md`、`docs/chrome-web-store.md`
+4. 升版本：只改 `extension/manifest.json` 的 `version`（以及需要时 `package.json`），再 `npm run package`
+5. 提交本仓库并 `git push` 到 `bearcatty/page-memory`（不要推进上层 monorepo）
+
+## 商店与隐私 URL
+
+- 开发者后台：https://chrome.google.com/webstore/devconsole
+- 上架文案：`docs/chrome-web-store.md`
+- 隐私政策（当前可用）：https://cdn.jsdelivr.net/gh/bearcatty/page-memory@main/privacy.html
+- 备用 Pages：https://bearcatty.github.io/page-memory/privacy.html（若 build 失败，仍以 jsDelivr 为准）
+- 上传包：仅 `extension/` 打成的 zip（`npm run package` 已处理）
+
+## 不要做的事
+
+- 不要为了“更好用”把全站权限改回默认开启。
+- 不要把 `node_modules/`、`artifacts/`、`*.zip` 提交进 git。
+- 不要在 content script / 扩展页加载远程脚本（违反 MV3 与商店政策）。
+- 不要假设上层 `/Users/.../work` 的 git 状态属于本项目。
+
+## 相关文档
+
+- 架构与数据模型细节：`docs/MAINTENANCE.md`
+- 用户向说明：`README.md`
+- 商店材料：`docs/chrome-web-store.md`

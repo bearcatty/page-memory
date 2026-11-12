@@ -8,6 +8,7 @@ Chrome Manifest V3 扩展：把网页正文保存在本机，便于稍后找回�
 - 仓库：https://github.com/bearcatty/page-memory
 - 隐私政策：https://cdn.jsdelivr.net/gh/bearcatty/page-memory@main/privacy.html
 - 上架文案：[`docs/chrome-web-store.md`](docs/chrome-web-store.md)
+- **给 Agent / 维护者**：先读 [`AGENTS.md`](AGENTS.md)，细节见 [`docs/MAINTENANCE.md`](docs/MAINTENANCE.md)
 
 ## 安装（开发者模式）
 
