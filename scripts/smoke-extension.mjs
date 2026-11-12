@@ -1,176 +1,265 @@
 import puppeteer from "puppeteer-core";
+import assert from "node:assert/strict";
 import {createServer} from "node:http";
-import {readFile} from "node:fs/promises";
+import {readFile, writeFile, cp, mkdtemp, mkdir} from "node:fs/promises";
 import {resolve, dirname} from "node:path";
 import {fileURLToPath} from "node:url";
-import {mkdtempSync} from "node:fs";
 import {tmpdir} from "node:os";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const extensionPath = resolve(root, "extension");
-const fixturePath = resolve(extensionPath, "fixtures/article.html");
-const userDataDir = mkdtempSync(resolve(tmpdir(), "page-memory-smoke-"));
-const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-
-const fixtureServer = createServer(async (_req, res) => {
-  res.writeHead(200, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"});
-  res.end(await readFile(fixturePath));
-});
-await new Promise((resolveListen) => fixtureServer.listen(0, "127.0.0.1", resolveListen));
-const fixturePort = fixtureServer.address().port;
-const fixtureUrl = `http://127.0.0.1:${fixturePort}/article.html`;
-
-const browser = await puppeteer.launch({
-  executablePath: chrome,
-  headless: false,
-  ignoreDefaultArgs: ["--disable-extensions"],
-  args: ["--no-first-run", "--no-default-browser-check"],
-  userDataDir,
-  defaultViewport: {width: 1280, height: 900},
-});
-
+const productionPath = resolve(root, "extension");
+const scratch = await mkdtemp(resolve(tmpdir(), "page-memory-e2e-"));
+const extensionPath = resolve(scratch, "extension");
+await cp(productionPath, extensionPath, {recursive: true});
+const manifest = JSON.parse(await readFile(resolve(extensionPath, "manifest.json"), "utf8"));
+const HOST_ORIGINS = ["http://*/*", "https://*/*"];
 const report = {
-  stage: "launch",
-  load: false,
-  appUi: false,
-  noDefaultHostPermissions: false,
-  autoWithoutPermission: false,
-  injectBlockedWithoutPermission: false,
-  localSavePath: false,
-  extensionId: "",
-  fixtureUrl,
-  error: "",
+  version: manifest.version, status: "running", checks: [],
+  platform: process.platform, headless: process.env.HEADLESS === "1",
+  permissionHarness: "Isolated temporary extension/profile; no production manifest or personal browser data modified.",
+  limitation: "Optional host permission is seeded through a temporary test-only required-host manifest then reloaded with the original optional-only manifest. Capture and revocation use actual Chrome permissions. Native permission-request and toolbar user gestures are not covered.",
 };
-
-async function loadUnpacked(path) {
-  if (typeof browser.installExtension === "function") return browser.installExtension(path);
+let browser, app, article, extensionId;
+const errors = [];
+const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+const fixtureServer = createServer(async (request, response) => {
+  try {
+    const pathname = new URL(request.url, "http://localhost").pathname;
+    const fixture = pathname.startsWith("/delayed") ? "delayed.html" : "article.html";
+    response.writeHead(200, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"});
+    response.end(await readFile(resolve(root, "tests/fixtures", fixture)));
+  } catch (error) { response.writeHead(500); response.end(error.message); }
+});
+await new Promise((resolveListen, reject) => {
+  fixtureServer.once("error", reject);
+  fixtureServer.listen(0, "127.0.0.1", resolveListen);
+});
+const origin = `http://127.0.0.1:${fixtureServer.address().port}`;
+async function install() {
+  if (typeof browser.installExtension === "function") return browser.installExtension(extensionPath);
   const session = await browser.target().createCDPSession();
-  const result = await session.send("Extensions.loadUnpacked", {path});
-  return result.id;
+  return (await session.send("Extensions.loadUnpacked", {path: extensionPath})).id;
 }
-
-async function idbCount(page) {
-  return page.evaluate(async () => new Promise((resolve, reject) => {
-    const request = indexedDB.open("page-memory", 1);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      const db = request.result;
-      if (![...db.objectStoreNames].includes("pages")) return resolve(0);
-      const getAll = db.transaction("pages").objectStore("pages").getAll();
-      getAll.onsuccess = () => resolve(getAll.result.length);
-      getAll.onerror = () => reject(getAll.error);
-    };
-  }));
-}
-
-try {
-  report.stage = "loadUnpacked";
-  const extensionId = await loadUnpacked(extensionPath);
-  report.extensionId = extensionId;
-  report.load = Boolean(extensionId);
-
-  report.stage = "manifestCheck";
-  const manifest = JSON.parse(await readFile(resolve(extensionPath, "manifest.json"), "utf8"));
-  report.noDefaultHostPermissions = !manifest.host_permissions?.length && !manifest.content_scripts?.length;
-
-  report.stage = "openApp";
-  const app = await browser.newPage();
-  await app.goto(`chrome-extension://${extensionId}/app.html`, {waitUntil: "domcontentloaded", timeout: 20000});
-  await app.waitForSelector("#page-title", {timeout: 15000});
-  report.appUi = /阅读|留住/.test(await app.$eval("#page-title", (el) => el.textContent || ""));
-
-  report.stage = "openArticleWithoutPermission";
-  const article = await browser.newPage();
-  await article.goto(fixtureUrl, {waitUntil: "domcontentloaded", timeout: 20000});
-  await article.waitForFunction(() => document.body?.innerText.includes("自动保存"), {timeout: 10000});
-  await new Promise((r) => setTimeout(r, 3500));
-  await app.bringToFront();
-  await app.reload({waitUntil: "domcontentloaded"});
-  const before = await idbCount(app);
-  report.autoWithoutPermission = before === 0;
-
-  report.stage = "injectBlockedWithoutPermission";
-  const workerTarget = browser.targets().find((t) => t.type() === "service_worker" && t.url().includes(extensionId));
-  if (!workerTarget) throw new Error("未找到扩展 service worker");
-  const worker = await workerTarget.worker();
-  await article.bringToFront();
-  const injectResult = await worker.evaluate(async () => {
-    const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-    try {
-      await chrome.scripting.executeScript({
-        target: {tabId: tab.id, allFrames: false},
-        files: ["vendor/Readability.js", "capture.js"],
-      });
-      return {ok: true};
-    } catch (error) {
-      return {ok: false, error: String(error?.message || error)};
-    }
-  });
-  report.injectBlockedWithoutPermission = injectResult.ok === false;
-  report.injectError = injectResult.error || "";
-
-  report.stage = "localSavePath";
-  await app.bringToFront();
-  const fixtureHtml = await readFile(fixturePath, "utf8");
-  const saved = await app.evaluate(async ({url, html}) => {
-    const doc = new DOMParser().parseFromString(html, "text/html");
-    const text = (doc.body?.textContent || "").replace(/\s+/g, " ").trim();
-    const now = Date.now();
-    const record = {
-      id: url,
-      url,
-      title: doc.title || "fixture",
-      text,
-      summary: text.slice(0, 180),
-      topics: ["开发"],
-      author: "",
-      siteName: "localhost",
-      image: "",
-      firstVisited: now,
-      lastVisited: now,
-      updatedAt: now,
-      visits: [now],
-      lastNavigation: crypto.randomUUID(),
-      starred: false,
-      archived: false,
-      tags: [],
-      wordCount: text.length,
-      captureStatus: text.length >= 180 ? "article" : "link",
-    };
-    await new Promise((resolve, reject) => {
-      const request = indexedDB.open("page-memory", 1);
-      request.onerror = () => reject(request.error);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        if (![...db.objectStoreNames].includes("pages")) {
-          const store = db.createObjectStore("pages", {keyPath: "id"});
-          store.createIndex("lastVisited", "lastVisited");
-        }
-      };
-      request.onsuccess = () => {
-        const db = request.result;
-        const tx = db.transaction("pages", "readwrite");
-        tx.objectStore("pages").put(record);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      };
-    });
-    return {id: record.id, title: record.title, words: record.wordCount};
-  }, {url: fixtureUrl, html: fixtureHtml});
-  const after = await idbCount(app);
-  report.localSavePath = after > before && Boolean(saved?.id);
-  report.saved = saved;
-  report.idbCount = after;
-
-  console.log(JSON.stringify(report, null, 2));
-  if (!report.load || !report.appUi || !report.noDefaultHostPermissions || !report.autoWithoutPermission || !report.injectBlockedWithoutPermission || !report.localSavePath) {
-    process.exitCode = 1;
+async function openApp() {
+  const page = await browser.newPage();
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => { if (message.type() === "error") console.error("APP CONSOLE:", message.text()); });
+  await page.goto(`chrome-extension://${extensionId}/app.html`, {waitUntil: "domcontentloaded"});
+  try {
+    await page.waitForFunction(() => document.querySelector("#result-count")?.textContent?.includes("条"), {timeout: 15000, polling: 100});
+  } catch (error) {
+    console.error("APP INIT DIAGNOSTIC:", await page.evaluate(() => ({
+      title: document.title, result: document.querySelector("#result-count")?.textContent,
+      toast: document.querySelector("#toast")?.textContent,
+      scripts: [...document.scripts].map((script) => script.src),
+    })));
+    throw error;
   }
+  return page;
+}
+async function records() { return app.evaluate(async () => (await import("./db.js")).allPages()); }
+async function find(url) { return (await records()).find((record) => record.url === url); }
+async function settings(patch) {
+  await app.evaluate(async (next) => {
+    const {settings: current} = await chrome.storage.local.get("settings");
+    await chrome.storage.local.set({settings: {...current, ...next}});
+  }, patch);
+}
+async function until(predicate, message, timeout = 18000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const value = await predicate();
+    if (value) return value;
+    await delay(200);
+  }
+  throw new Error(message);
+}
+async function check(name, action) {
+  const start = Date.now();
+  process.stdout.write(`• ${name} … `);
+  try {
+    const detail = await action();
+    report.checks.push({name, passed: true, elapsedMs: Date.now() - start, ...(detail ? {detail} : {})});
+    console.log("通过");
+  } catch (error) {
+    report.checks.push({name, passed: false, elapsedMs: Date.now() - start, error: error.message});
+    console.log(`失败：${error.message}`); throw error;
+  }
+}
+async function mutateBody(marker) { await article.evaluate((text) => window.fixture.append(text), marker); }
+async function navigate(path, marker) { await article.evaluate(({path, marker}) => window.fixture.navigate(path, marker), {path, marker}); }
+async function quietNoRecord(url, ms = 2400) {
+  await delay(ms); assert.equal(await find(url), undefined, `不应保存 ${url}`);
+}
+try {
+  browser = await puppeteer.launch({
+    executablePath: process.env.CHROME_PATH || process.env.CHROME_EXECUTABLE || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome"),
+    headless: process.env.HEADLESS === "1", ignoreDefaultArgs: ["--disable-extensions"],
+    args: ["--no-first-run", "--no-default-browser-check"],
+    userDataDir: resolve(scratch, "profile"), defaultViewport: {width: 1440, height: 1000},
+  });
+  report.browserVersion = await browser.version();
+  extensionId = await install();
+  report.extensionId = extensionId;
+  app = await openApp();
+  await settings({captureDelay: 1, reminder: false, paused: false, excludedDomains: []});
+  article = await browser.newPage();
+  article.on("pageerror", (error) => errors.push(error.message));
+  await check("正式配置默认没有全站权限，网页不会自动采集", async () => {
+    assert.ok(!manifest.host_permissions?.length && !manifest.content_scripts?.length);
+    assert.equal(await app.evaluate((origins) => chrome.permissions.contains({origins}), HOST_ORIGINS), false);
+    await article.goto(`${origin}/default`, {waitUntil: "domcontentloaded"});
+    await quietNoRecord(`${origin}/default`);
+    return {recordCount: (await records()).length};
+  });
+  await check("未授权时真实脚本注入被 Chrome 拒绝", async () => {
+    const result = await app.evaluate(async (url) => {
+      const [tab] = await chrome.tabs.query({url});
+      try {
+        await chrome.scripting.executeScript({target: {tabId: tab.id}, files: ["vendor/Readability.js", "capture.js"]});
+        return {blocked: false};
+      } catch (error) { return {blocked: true, error: error.message}; }
+    }, `${origin}/default`);
+    assert.equal(result.blocked, true); return result;
+  });
+  await check("测试授权后恢复原始 optional-only 配置", async () => {
+    // Chrome DevTools has no optional extension-host grant API. Seed only a
+    // disposable test copy, then reinstall its original manifest. The retained
+    // host grant becomes optional and chrome.permissions.remove can revoke it.
+    await writeFile(resolve(extensionPath, "manifest.json"), JSON.stringify({...manifest, host_permissions: HOST_ORIGINS}, null, 2));
+    assert.equal(await install(), extensionId);
+    await writeFile(resolve(extensionPath, "manifest.json"), JSON.stringify(manifest, null, 2));
+    assert.equal(await install(), extensionId);
+    app = await openApp();
+    await settings({captureDelay: 1, reminder: false, paused: false, excludedDomains: []});
+    assert.equal(await app.evaluate((origins) => chrome.permissions.contains({origins}), HOST_ORIGINS), true);
+    assert.deepEqual(JSON.parse(await readFile(resolve(productionPath, "manifest.json"), "utf8")), manifest);
+    return {productionManifestUntouched: true, nativeGrantGestureCovered: false};
+  });
+  await check("无需点击保存：真实正文经 capture → background → IDB 入库", async () => {
+    await article.bringToFront();
+    await article.goto(`${origin}/automatic`, {waitUntil: "domcontentloaded"});
+    const record = await until(() => find(`${origin}/automatic`), "前台网页未自动保存");
+    assert.ok(record.text.includes("cyanmagnolia"));
+    assert.ok(record.text.length > 180);
+    assert.ok(!record.text.includes("PRIVATE_FORM_SECRET"));
+    assert.equal(record.captureStatus, "article");
+    assert.equal(record.visits.length, 1);
+    assert.ok(record.summary.length > 30);
+    return {title: record.title, characters: record.text.length, visits: record.visits.length};
+  });
+  await check("管理页能通过正文独有词查找并展开正文", async () => {
+    await app.bringToFront(); await app.reload({waitUntil: "domcontentloaded"});
+    await app.waitForSelector("#search"); await app.type("#search", "cyanmagnolia");
+    await until(async () => (await app.$$eval(".card", (cards) => cards.length)) > 0, "正文检索没有返回卡片");
+    await app.click('.card[data-id] .card-open');
+    await app.waitForSelector("#reader[open]");
+    assert.ok((await app.$eval("#reader-text", (node) => node.textContent)).includes("cyanmagnolia"));
+    await app.click("#reader-close");
+    await app.$eval("#search", (input) => { input.value = ""; input.dispatchEvent(new Event("input", {bubbles: true})); });
+    return {query: "cyanmagnolia", readerContainsBody: true};
+  });
+  await check("重复导航合并一条文章、保留两次访问", async () => {
+    await article.bringToFront(); await article.reload({waitUntil: "domcontentloaded"});
+    const record = await until(async () => {
+      const saved = await find(`${origin}/automatic`);
+      return saved?.visits.length === 2 && saved;
+    }, "重复访问未正确计数");
+    assert.equal((await records()).filter((r) => r.url === `${origin}/automatic`).length, 1);
+    await mutateBody("same-navigation-content-update");
+    await until(async () => (await find(`${origin}/automatic`))?.text.includes("same-navigation-content-update"), "正文变更未保存");
+    assert.equal((await find(`${origin}/automatic`)).visits.length, 2);
+    return {visits: record.visits.length, recordsForUrl: 1};
+  });
+  await check("SPA pushState 页面保存不同 URL 与新正文", async () => {
+    await navigate("/spa-b", "jadeviolet");
+    let record;
+    try { record = await until(() => find(`${origin}/spa-b`), "SPA 路由未保存"); }
+    catch (error) {
+      const diagnostic = await app.evaluate(() => chrome.runtime.sendMessage({type: "CAPTURE_ACTIVE_TAB"}));
+      throw new Error(`${error.message}；同页手动链诊断：${JSON.stringify(diagnostic)}`);
+    }
+    assert.ok(record.text.includes("jadeviolet"));
+    assert.ok(!record.text.includes("cyanmagnolia"));
+    return {url: record.url};
+  });
+  await check("hash router 两篇文章不互相覆盖", async () => {
+    await navigate("/hash#/article/one", "amberlotus");
+    const one = await until(() => find(`${origin}/hash#/article/one`), "hash 路由 one 未保存");
+    await navigate("/hash#/article/two", "silverorchid");
+    const two = await until(() => find(`${origin}/hash#/article/two`), "hash 路由 two 未保存");
+    assert.ok(one.text.includes("amberlotus")); assert.ok(two.text.includes("silverorchid"));
+    assert.ok((await find(one.url)).text.includes("amberlotus"));
+    return {distinctUrls: [one.url, two.url]};
+  });
+  await check("6.5 秒后异步到达的正文仍完整保存", async () => {
+    await article.goto(`${origin}/delayed`, {waitUntil: "domcontentloaded"});
+    const record = await until(async () => {
+      const saved = await find(`${origin}/delayed`);
+      return saved?.text.includes("delayedpeony") && saved;
+    }, "异步正文未保存", 22000);
+    assert.equal(record.captureStatus, "article"); assert.equal(record.visits.length, 1);
+    return {title: record.title, characters: record.text.length};
+  });
+  await check("暂停后已注入页面变化与导航均不写入", async () => {
+    await settings({paused: true});
+    const before = await find(`${origin}/delayed`);
+    await mutateBody("pausedsecret"); await delay(1800);
+    assert.equal((await find(`${origin}/delayed`)).text, before.text);
+    await navigate("/paused", "pausedlily"); await quietNoRecord(`${origin}/paused`);
+  });
+  await check("排除域后已注入页面不保存；恢复后继续自动保存", async () => {
+    await settings({paused: false, excludedDomains: ["127.0.0.1"]});
+    await navigate("/excluded", "excludediris"); await quietNoRecord(`${origin}/excluded`);
+    await settings({excludedDomains: []});
+    const saved = await until(() => find(`${origin}/excluded`), "移除排除后未恢复自动记录");
+    assert.ok(saved.text.includes("excludediris"));
+  });
+  await check("删除后自动不会回填，明确手动保存可以恢复", async () => {
+    const url = `${origin}/excluded`;
+    await app.evaluate(async (id) => (await import("./db.js")).mutatePage(id, () => null), url);
+    await mutateBody("deletedshouldstaydeleted"); await quietNoRecord(url);
+    await article.reload({waitUntil: "domcontentloaded"}); await quietNoRecord(url);
+    // Uses the real manual background token and capture promise while host access
+    // remains granted. The native activeTab toolbar gesture is not simulated.
+    const result = await app.evaluate(() => chrome.runtime.sendMessage({type: "CAPTURE_ACTIVE_TAB"}));
+    assert.equal(result.ok, true); assert.equal(result.saved, true);
+    assert.ok((await find(url))?.text.includes("cyanmagnolia"));
+    return {manualCommitAcknowledged: result.saved, nativeToolbarGestureCovered: false};
+  });
+  await check("管理页面重新加载后正文与访问记录仍存在", async () => {
+    const before = await records();
+    await app.reload({waitUntil: "domcontentloaded"}); await app.waitForSelector("#search");
+    const after = await records();
+    assert.equal(after.length, before.length);
+    assert.ok(after.find((r) => r.url === `${origin}/automatic`)?.text.includes("cyanmagnolia"));
+    assert.equal(after.find((r) => r.url === `${origin}/automatic`).visits.length, 2);
+    return {persistedRecordCount: after.length};
+  });
+  await check("撤销真实可选权限后已注入页面和新页面均不保存", async () => {
+    await article.bringToFront();
+    const removed = await app.evaluate((origins) => chrome.permissions.remove({origins}), HOST_ORIGINS);
+    assert.equal(removed, true);
+    assert.equal(await app.evaluate((origins) => chrome.permissions.contains({origins}), HOST_ORIGINS), false);
+    await navigate("/revoked-spa", "revokedcamellia"); await quietNoRecord(`${origin}/revoked-spa`);
+    await article.goto(`${origin}/revoked-new`, {waitUntil: "domcontentloaded"}); await quietNoRecord(`${origin}/revoked-new`);
+  });
+  await check("清空知识库同步暂停，页面更新不能重建数据", async () => {
+    const result = await app.evaluate(() => chrome.runtime.sendMessage({type: "CLEAR_LIBRARY"}));
+    assert.equal(result.ok, true); assert.equal((await records()).length, 0);
+    assert.equal(await app.evaluate(async () => (await chrome.storage.local.get("settings")).settings.paused), true);
+    await mutateBody("clearedhibiscus"); await delay(1500); assert.equal((await records()).length, 0);
+  });
+  report.status = "passed";
+  report.browserErrors = errors;
+  assert.deepEqual(errors, [], "页面出现未处理 JavaScript 错误");
 } catch (error) {
-  report.error = `${report.stage}: ${error.message}`;
-  console.log(JSON.stringify(report, null, 2));
-  process.exitCode = 1;
+  report.status = "failed"; report.error = error.stack || error.message; report.browserErrors = errors; process.exitCode = 1;
 } finally {
-  await browser.close().catch(() => {});
+  await mkdir(resolve(root, "artifacts"), {recursive: true});
+  await writeFile(resolve(root, "artifacts/smoke-report.json"), JSON.stringify(report, null, 2));
+  console.log(JSON.stringify(report, null, 2));
+  if (browser) await browser.close().catch(() => {});
   await new Promise((resolveClose) => fixtureServer.close(resolveClose));
+  console.log(`隔离测试目录：${scratch}`);
 }

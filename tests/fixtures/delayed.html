@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>异步加载测试</title></head>
+<body>
+  <main><article id="article"><p>Loading…</p></article></main>
+  <script>
+    window.fixture = {
+      append(marker) {
+        const paragraph = document.createElement("p");
+        paragraph.textContent = `新增的正文 ${marker}。本页面需要继续保持内容的可追溯性与完整访问记录。`;
+        document.getElementById("article").append(paragraph);
+      },
+      navigate(path, marker) {
+        history.pushState({}, "", path); document.title = `浏览记忆测试 · ${marker}`;
+        document.getElementById("article").textContent = `导航后完整正文 ${marker}。${"自动浏览记录必须准确保存当前页面正文与来源。".repeat(20)}`;
+      }
+    };
+    setTimeout(() => {
+      document.title = "浏览记忆测试 · delayedpeony";
+      const article = document.getElementById("article");
+      article.replaceChildren();
+      const h1 = document.createElement("h1"); h1.textContent = document.title; article.append(h1);
+      for (let i = 0; i < 8; i++) {
+        const paragraph = document.createElement("p");
+        paragraph.textContent = `异步第 ${i + 1} 段：delayedpeony 正文在页面加载完成之后才出现。浏览器需要识别真正文章到达的时机，而不能把临时占位文字当成最终内容。保存原始正文可以让未来的检索与回顾仍然找到文章中的细节。`;
+        article.append(paragraph);
+      }
+    }, 6500);
+  </script>
+</body>
+</html>

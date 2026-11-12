@@ -7,7 +7,7 @@
 - Chrome MV3 扩展：把网页正文保存在**本机** IndexedDB，供搜索与回顾。
 - 仓库：https://github.com/bearcatty/page-memory
 - 本地路径常见为：`idea/chrome-memory/`（独立 git 仓库，不要提交到上层 `work/` 大仓库）
-- 当前版本以 `extension/manifest.json` 的 `version` 为准（现为 `0.2.0`）
+- 当前版本以 `extension/manifest.json` 的 `version` 为准（现为 `0.3.0`）
 
 ## 硬约束（合规 / 审核）
 
@@ -37,7 +37,7 @@ scripts/
   check.mjs          # 语法 + 合规断言 + 同步 Readability
   package.mjs        # → artifacts/page-memory-<version>.zip
   preview.mjs        # 无扩展权限的管理页预览
-  smoke-extension.mjs# 本机 Chrome：验证默认不自动采 + 注入被拒 + 本地可写库
+  smoke-extension.mjs# 本机 Chrome：验证真实采集、暂停、排除、撤销与数据控制
 docs/
   chrome-web-store.md # 商店文案与权限说明
   MAINTENANCE.md      # 更细的架构与变更清单
@@ -61,7 +61,7 @@ npm run package       # 产出 artifacts/page-memory-*.zip（勿把 zip 提交�
 
 | 模式 | 何时采集 | 实现要点 |
 | --- | --- | --- |
-| 默认·点击 | 打开 popup / 点「保存当前页」 | `CAPTURE_ACTIVE_TAB` → `scripting.executeScript` 注入 `Readability.js`+`capture.js` → `__shiyeCaptureNow()` |
+| 默认·点击 | 打开 popup / 点「保存当前页」 | `CAPTURE_ACTIVE_TAB` → 有效 tab/document 的短期单次 token → `__shiyeCaptureNow(token)` → 等待真实提交回执 |
 | 可选·全站自动 | 用户授权后，HTTP(S) 页 `complete`/切换前台 | `permissions.contains(http/https)` 为真时，`tabs.onUpdated` / `onActivated` 才注入 |
 | 暂停 | 设置 `paused: true` | background 与 capture 均跳过写入 |
 
@@ -103,3 +103,11 @@ npm run package       # 产出 artifacts/page-memory-*.zip（勿把 zip 提交�
 - 架构与数据模型细节：`docs/MAINTENANCE.md`
 - 用户向说明：`README.md`
 - 商店材料：`docs/chrome-web-store.md`
+
+## 0.3.0 新增维护约束
+
+- 自动写入每次检查可选全站授权；手动写入必须使用后台绑定 tab/document 的单次 token。不要用延时或旧库存在冒充保存成功。
+- IndexedDB 版本 2，新增 `deleted` store。删除后自动写入受墓碑限制，手动保存可解除；清空走 `CLEAR_LIBRARY` 写入队列并暂停。
+- 页面文本搜索在 `search-worker.js` 执行，数据 revision 与查询序号必须防止旧结果覆盖；记录采用不可变替换以保持搜索缓存正确。
+- 正文摘录不能被营销 meta 覆盖。保留 hash 路由（#/、#!/），多标签 navigation 去重。
+- 发布包必须排除 `fixtures/*`；端到端测试不得用直接写数据库代替采集验收。

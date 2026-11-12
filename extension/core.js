@@ -1,6 +1,6 @@
 export const DEFAULT_SETTINGS = Object.freeze({
   paused: false,
-  captureDelay: 1,
+  captureDelay: 2,
   reminder: true,
   excludedDomains: ["mail.google.com", "outlook.live.com", "outlook.office.com"],
 });
@@ -10,7 +10,7 @@ export function canonicalUrl(raw) {
   if (!["http:", "https:"].includes(url.protocol)) throw new Error("仅支持 HTTP(S) 网页");
   url.username = "";
   url.password = "";
-  url.hash = "";
+  if (!/^#(?:!\/|\/)/.test(url.hash)) url.hash = "";
   for (const key of [...url.searchParams.keys()]) {
     if (/^(utm_.+|fbclid|gclid|msclkid)$/i.test(key)) url.searchParams.delete(key);
   }
@@ -42,12 +42,28 @@ export function cleanText(text = "") {
 
 export function summarize(text, description = "") {
   const content = cleanText(text);
-  const sentences = content.match(/[^。！？.!?\n]+[。！？.!?]?/g) || [];
-  const candidates = sentences.map((s) => s.trim()).filter((s) => s.length >= 22);
-  const lead = cleanText(description);
-  const parts = lead.length > 35 ? [lead] : candidates.slice(0, 3);
-  const summary = parts.join(" ").slice(0, 280);
-  return summary || content.slice(0, 280) || "已保存网页链接。此页面暂无可提取的正文。";
+  if (!content) return cleanText(description).slice(0, 280) || "已保存网页链接。此页面暂无可提取的正文。";
+  const sentences = (content.match(/[^。！？.!?\n]+[。！？.!?]?/g) || []).map((s) => s.trim());
+  const candidates = sentences.map((sentence, position) => ({sentence, position}))
+    .filter(({sentence}) => sentence.length >= 20 && !/^(cookie|subscribe|sign in|log in|订阅|登录|接受.*cookie|版权)/i.test(sentence));
+  if (!candidates.length) return content.slice(0, 280);
+  // Extractive summary: selected text always comes from the stored body.
+  const frequencies = new Map();
+  const terms = (s) => normalizeSearch(s).match(/[a-z]{3,}|[\u3400-\u9fff]{2}/g) || [];
+  for (const {sentence} of candidates.slice(0, 120)) {
+    for (const term of new Set(terms(sentence))) frequencies.set(term, (frequencies.get(term) || 0) + 1);
+  }
+  const ranked = candidates.slice(0, 120).map((item) => ({...item, score:
+    terms(item.sentence).reduce((n, t) => n + Math.min(frequencies.get(t) || 0, 4), 0) / Math.sqrt(item.sentence.length)
+    + (item.position < 4 ? 2 : 0) + (/因此|关键|建议|需要|should|important|because|however/i.test(item.sentence) ? 1 : 0)}));
+  const selected = [];
+  for (const item of ranked.sort((a, b) => b.score - a.score)) {
+    if (selected.some((old) => old.sentence === item.sentence)) continue;
+    if (selected.length && selected.reduce((n, old) => n + old.sentence.length + 1, 0) + item.sentence.length > 280) continue;
+    selected.push(item);
+    if (selected.length >= 3) break;
+  }
+  return selected.sort((a, b) => a.position - b.position).map(({sentence}) => sentence).join(" ").slice(0, 280);
 }
 
 const TOPICS = [
@@ -68,7 +84,7 @@ export function normalizeSearch(text = "") {
 }
 
 export function searchTokens(query) {
-  const normalized = normalizeSearch(query);
+  const normalized = normalizeSearch(query).slice(0, 500);
   const words = normalized.split(/\s+/).filter(Boolean);
   const tokens = new Set(words);
   for (const word of words) {
@@ -94,18 +110,25 @@ function editDistance(a, b) {
   return row[b.length];
 }
 
+const searchCache = new WeakMap();
+function searchDocument(record) {
+  let doc = searchCache.get(record);
+  if (!doc) {
+    const title = normalizeSearch(record.title);
+    doc = {title, metadata: normalizeSearch(`${record.summary} ${record.url} ${(record.tags || []).join(" ")} ${(record.topics || []).join(" ")}`), body: normalizeSearch(record.text), titleWords: title.split(" ")};
+    searchCache.set(record, doc);
+  }
+  return doc;
+}
 export function searchScore(record, query) {
   const tokens = searchTokens(query);
   if (!tokens.length) return 1;
-  const title = normalizeSearch(record.title);
-  const metadata = normalizeSearch(`${record.summary} ${record.url} ${(record.tags || []).join(" ")} ${(record.topics || []).join(" ")}`);
-  const body = normalizeSearch(record.text);
+  const {title, metadata, body, titleWords} = searchDocument(record);
   let score = 0;
   let matched = 0;
   const phrase = normalizeSearch(query);
   if (title.includes(phrase)) score += 30;
   if (body.includes(phrase)) score += 10;
-  const titleWords = title.split(" ");
   for (const token of tokens) {
     if (title.includes(token)) { score += 8; matched++; }
     else if (metadata.includes(token)) { score += 4; matched++; }
@@ -114,8 +137,9 @@ export function searchScore(record, query) {
       score += 3; matched++;
     }
   }
-  // Long natural-language queries can match partially; most terms must be relevant.
-  return matched / tokens.length >= 0.35 ? score : 0;
+  // Short keyword queries require every term; a generic word must not swamp an unrelated qualifier.
+  const shortLatin = tokens.length <= 3 && tokens.every((token) => /^[a-z0-9]+$/.test(token));
+  return (shortLatin ? matched === tokens.length : matched / tokens.length >= 0.35) ? score : 0;
 }
 
 export function localDateKey(time = Date.now()) {
@@ -136,29 +160,34 @@ export function visitedOn(record, key) {
 export function mergeCapture(existing, capture, now = Date.now()) {
   const text = cleanText(capture.text).slice(0, 200000);
   const visits = existing?.visits || [];
-  const lastVisit = visits.at(-1);
   // A tab gets one visit per document navigation, even if the page body changes.
-  const sameNavigation = existing?.lastNavigation === capture.navigationId;
-  const addVisit = !sameNavigation && (!lastVisit || now - lastVisit > 1000);
+  const navigationIds = existing?.navigationIds || (existing?.lastNavigation ? [existing.lastNavigation] : []);
+  const sameNavigation = navigationIds.includes(capture.navigationId);
+  const addVisit = !sameNavigation;
   const nextVisits = addVisit ? [...visits, now] : visits.length ? visits : [now];
-  const preserveBody = existing?.text?.length > text.length && text.length < 180;
+  const transient = /^(loading[. …]*|加载中[. …]*|please wait[. …]*)$/i.test(text.trim()) || /^(sign in|log in|登录|访问受限|error|错误)/i.test(capture.title || "");
+  const preserveBody = Boolean(existing?.text?.length >= 180 && (text.length < 180 || transient || (text.length < existing.text.length * 0.35 && existing.text.length > 1000)));
+  const keep = (field, fallback = "") => preserveBody ? existing[field] || fallback : cleanText(capture[field]).slice(0, field === "title" ? 500 : 200) || fallback;
   const nextText = preserveBody ? existing.text : text;
   const nextDescription = capture.description || "";
   return {
     id: canonicalUrl(capture.url),
     url: canonicalUrl(capture.url),
-    title: cleanText(capture.title).slice(0, 500) || new URL(capture.url).hostname,
+    title: keep("title", new URL(capture.url).hostname),
     text: nextText,
-    summary: summarize(nextText, preserveBody ? "" : nextDescription),
-    topics: inferTopics(capture.title || "", nextText),
-    author: cleanText(capture.author).slice(0, 200),
-    siteName: cleanText(capture.siteName).slice(0, 200) || new URL(capture.url).hostname,
-    image: safeImage(capture.image),
+    summary: preserveBody ? summarize(existing.text) : summarize(nextText, nextDescription),
+    summarySource: nextText ? "body" : "description",
+    topics: preserveBody ? existing.topics : inferTopics(capture.title || "", nextText),
+    author: keep("author"),
+    siteName: keep("siteName", new URL(capture.url).hostname),
+    image: preserveBody ? existing.image || "" : safeImage(capture.image),
     firstVisited: existing?.firstVisited || now,
     lastVisited: addVisit || !existing ? now : existing.lastVisited,
     updatedAt: now,
     visits: nextVisits,
     lastNavigation: capture.navigationId,
+    navigationIds: sameNavigation ? navigationIds : [...navigationIds, capture.navigationId].slice(-256),
+    truncated: preserveBody ? existing.truncated || false : capture.truncated === true,
     starred: existing?.starred || false,
     archived: existing?.archived || false,
     tags: existing?.tags || [],

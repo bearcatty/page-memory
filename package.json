@@ -1,6 +1,6 @@
 {
   "name": "chrome-memory",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Click to save the current page locally; optional all-site auto capture.",
@@ -9,7 +9,8 @@
     "check": "node scripts/check.mjs",
     "preview": "node scripts/preview.mjs",
     "package": "node scripts/package.mjs",
-    "smoke": "node scripts/smoke-extension.mjs"
+    "smoke": "node scripts/smoke-extension.mjs",
+    "benchmark": "node scripts/benchmark-search.mjs"
   },
   "dependencies": {
     "@mozilla/readability": "0.6.0"

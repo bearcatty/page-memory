@@ -1,16 +1,39 @@
-import {DEFAULT_SETTINGS, filterRecords, normalizeDomains, canonicalUrl, mergeCapture, yesterdayKey, visitedOn, searchTokens} from "./core.js";
+import {DEFAULT_SETTINGS, filterRecords, normalizeDomains, canonicalUrl, mergeCapture, yesterdayKey, visitedOn, searchTokens, summarize} from "./core.js";
 import {allPages, mutatePage, importPages} from "./db.js";
 import {demoPages} from "./demo.js";
 
 const $ = (id) => document.getElementById(id);
 const extension = Boolean(globalThis.chrome?.runtime?.id);
+const HOST_ORIGINS = ["http://*/*", "https://*/*"];
+const PAGE_SIZE = 48;
 let records = [];
 let config = {...DEFAULT_SETTINGS};
+let hostGranted = false;
+let hostStatusKnown = !extension;
 let view = location.hash.slice(1) || "all";
 let topic = "";
 let selectedId;
 let demo = !extension;
-let renderTimer;
+let toastTimer;
+let searchTimer;
+let refreshTimer;
+let refreshing;
+let refreshAgain = false;
+let visibleCount = PAGE_SIZE;
+let resultKey = "";
+let welcomeDismissed = false;
+let onboardingDismissed = false;
+let tagsDirty = false;
+let confirmAction = "delete";
+let pendingDeleteId;
+let recordsRevision = 0;
+let recordLookup = new Map();
+let renderRequest = 0;
+let worker;
+let workerFailed = false;
+let workerWarningShown = false;
+let pendingSearch;
+let completedSearch;
 const palette = [
   ["#efeafa", "#8f7db4", "◎", "THINK & CONNECT"],
   ["#e8eef0", "#657e85", "✳", "IDEAS IN MOTION"],
@@ -20,41 +43,153 @@ const palette = [
   ["#f5efdf", "#aa9d71", "☷", "A MOMENT TO READ"],
 ];
 const titles = {all: "每一次阅读，都值得留住", yesterday: "重新遇见，昨天的灵感", starred: "那些值得一直留住的内容", archive: "整理之后，仍有迹可循"};
-const subtitles = {all: "你浏览过的网页，自动汇集在这里。随时找回那个灵感。", yesterday: "把昨天读过的内容串起来，找回值得回味的片刻。", starred: "主动留下的知识与灵感，随时回来继续思考。", archive: "已归档的网页依然保有正文、摘要与访问记录。"};
+const subtitles = {all: "保存读过的网页，在需要时找回内容与访问时间。", yesterday: "把昨天保存的内容串起来，找回值得回味的片刻。", starred: "主动留下的知识与灵感，随时回来继续思考。", archive: "已归档的网页依然保有正文、摘要与访问记录。"};
 const labels = {all: "全部内容", yesterday: "昨日回顾", starred: "长期保留", archive: "已归档"};
 
 function escape(text = "") {
   return String(text).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 }
 function date(time, full = false) {
+  if (!Number.isFinite(time) || Math.abs(time) >= 8640000000000000) return "时间未知";
   return new Intl.DateTimeFormat("zh-CN", {month: "short", day: "numeric", ...(full ? {year: "numeric", hour: "2-digit", minute: "2-digit"} : {})}).format(time);
 }
 function toast(message) {
   $("toast").textContent = message; $("toast").hidden = false;
-  clearTimeout(renderTimer); renderTimer = setTimeout(() => { $("toast").hidden = true; }, 3500);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4500);
+}
+async function guarded(action) {
+  try { await action(); } catch (error) { console.error(error); toast(`操作失败：${error.message}`); }
+}
+async function requestMessage(message) {
+  const response = await chrome.runtime.sendMessage(message);
+  if (!response?.ok) throw new Error(response?.error || "扩展后台未响应，请重新加载扩展后重试");
+  return response;
+}
+function updateModeUI() {
+  const state = !extension ? "管理页演示" : !hostStatusKnown ? "采集状态暂不可用" : config.paused ? "保存已暂停" : hostGranted ? "全站自动记录已开启" : "点击插件保存当前页";
+  $("capture-label").textContent = state;
+  $("capture-hint").textContent = !extension ? "示例不写入真实知识库" : hostGranted ? "前台网页 · 本机保存" : "在设置中可开启自动记录";
+  $("pause-btn").textContent = config.paused ? "▶" : "Ⅱ";
+  $("pause-btn").setAttribute("aria-label", config.paused ? "继续保存" : "暂停保存");
+  document.querySelector(".pulse").style.background = !hostStatusKnown ? "#a79ab9" : config.paused ? "#c9a96a" : hostGranted ? "#74ad92" : "#a79ab9";
+  $("settings-mode").textContent = state;
+  $("settings-mode-copy").textContent = !extension ? "普通网页仅预览管理页，没有采集权限。请加载正式扩展后开启。" : hostGranted ? "已经授予网站权限。关闭全站自动会撤销该权限，恢复点击采集；现有记录保留。" : "安装后不默认读取所有网站。点击下方按钮授权后，前台浏览即可自动保存。";
+  $("settings-enable-auto").hidden = !extension || hostGranted;
+  $("settings-disable-auto").hidden = !extension || !hostGranted;
+  $("onboarding").hidden = !extension || demo || hostGranted || onboardingDismissed;
+  renderWelcome();
+}
+function renderWelcome() {
+  $("welcome").classList.toggle("demo-notice", demo);
+  $("welcome").hidden = !demo && welcomeDismissed;
+  if (demo) {
+    $("welcome-title").textContent = "管理页演示 · 示例内容";
+    $("welcome-copy").textContent = extension ? "演示数据不会写入知识库。点击右侧 × 返回真实记录。" : "这是管理页预览。加载 Chrome 扩展并授权后，才会保存你浏览的网页。";
+  } else if (config.paused) {
+    $("welcome-title").textContent = "采集已暂停，已有记忆随时可查";
+    $("welcome-copy").textContent = "新网页暂时不会保存。点击左下角继续按钮，恢复当前采集模式。";
+  } else if (hostGranted) {
+    $("welcome-title").textContent = "自动记录已开启，照常阅读就好";
+    $("welcome-copy").textContent = "前台网页停留片刻后自动保存。支持随时暂停、排除网站和导出本机数据。";
+  } else {
+    $("welcome-title").textContent = "先留下第一篇，再决定是否自动记录";
+    $("welcome-copy").textContent = "默认点击工具栏「拾页」保存当前页。在设置中可随时开启所有网站自动记录。";
+  }
 }
 async function loadSettings() {
   if (extension) {
-    const stored = await chrome.storage.local.get("settings");
-    config = {...DEFAULT_SETTINGS, ...stored.settings};
+    const [stored, access] = await Promise.all([chrome.storage.local.get("settings"), chrome.permissions.contains({origins: HOST_ORIGINS}).then((granted) => ({granted, known: true})).catch(() => ({granted: false, known: false}))]);
+    config = {...DEFAULT_SETTINGS, ...stored.settings}; hostGranted = access.granted; hostStatusKnown = access.known;
   } else {
     try { config = {...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem("preview-settings") || "{}")}; } catch {}
   }
-  $("capture-label").textContent = config.paused ? "保存已暂停" : "点击采集 / 可选全站自动";
-  $("pause-btn").textContent = config.paused ? "▶" : "Ⅱ";
-  $("pause-btn").setAttribute("aria-label", config.paused ? "继续保存" : "暂停保存");
-  document.querySelector(".pulse").style.background = config.paused ? "#c9a96a" : "#74ad92";
+  updateModeUI();
 }
 async function saveSettings(next) {
-  config = next;
-  if (extension) await chrome.storage.local.set({settings: config});
-  else localStorage.setItem("preview-settings", JSON.stringify(config));
+  if (extension) await chrome.storage.local.set({settings: next});
+  else localStorage.setItem("preview-settings", JSON.stringify(next));
   await loadSettings();
 }
+function failWorker(error) {
+  workerFailed = true;
+  worker?.terminate();
+  worker = undefined;
+  completedSearch = undefined;
+  if (pendingSearch) {
+    clearTimeout(pendingSearch.timer);
+    pendingSearch.reject(error);
+    pendingSearch = undefined;
+  }
+}
+function syncSearchRecords() {
+  recordsRevision++;
+  completedSearch = undefined;
+  recordLookup = new Map(records.map((record) => [record.id, record]));
+  if (pendingSearch) {
+    clearTimeout(pendingSearch.timer);
+    pendingSearch.resolve(null);
+    pendingSearch = undefined;
+  }
+  if (workerFailed) return;
+  try {
+    if (!worker) {
+      worker = new Worker(new URL("./search-worker.js", import.meta.url), {type: "module"});
+      worker.onmessage = ({data}) => {
+        if (data.type === "ERROR") {
+          if (data.revision === recordsRevision) failWorker(new Error(data.error || "检索线程暂不可用"));
+          return;
+        }
+        if (data.type !== "SEARCH_RESULT" || !pendingSearch || data.requestId !== pendingSearch.requestId || data.revision !== recordsRevision) return;
+        const request = pendingSearch;
+        clearTimeout(request.timer);
+        pendingSearch = undefined;
+        completedSearch = {revision: recordsRevision, key: request.key, ids: data.ids};
+        request.resolve(data.ids);
+      };
+      worker.onerror = (event) => { event.preventDefault(); failWorker(new Error("本地检索线程启动失败")); };
+      worker.onmessageerror = () => failWorker(new Error("本地检索数据读取失败"));
+    }
+    // Only snapshots/revisions travel here. Keystrokes send small filter messages.
+    worker.postMessage({type: "SET_RECORDS", revision: recordsRevision, records});
+  } catch (error) { failWorker(error); }
+}
+async function searchInWorker(filters, key, requestId) {
+  if (workerFailed || !worker) throw new Error("本地检索线程暂不可用");
+  if (completedSearch?.revision === recordsRevision && completedSearch.key === key) return completedSearch.ids;
+  if (pendingSearch) {
+    clearTimeout(pendingSearch.timer);
+    pendingSearch.resolve(null);
+    pendingSearch = undefined;
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => failWorker(new Error("检索线程超时")), 15000);
+    pendingSearch = {requestId, key, timer, resolve, reject};
+    try { worker.postMessage({type: "SEARCH", requestId, revision: recordsRevision, filters}); }
+    catch (error) { failWorker(error); }
+  });
+}
 async function refresh() {
-  if (!demo) records = await allPages();
-  else records = records.length ? records : demoPages();
-  render();
+  if (refreshing) { refreshAgain = true; return refreshing; }
+  refreshing = (async () => {
+    if (!demo) records = await allPages();
+    else if (!records.length && !demoWasCleared) records = demoPages();
+    syncSearchRecords();
+    void render();
+    if ($("reader").open && selectedId) {
+      if (!records.some((r) => r.id === selectedId)) {
+        $("reader").close(); selectedId = undefined; toast("这条记录已被移除");
+      } else showReader(selectedId, {preserveDraft: true, preserveTab: true});
+    }
+  })();
+  try { await refreshing; } finally {
+    refreshing = undefined;
+    if (refreshAgain) { refreshAgain = false; queueRefresh(); }
+  }
+}
+let demoWasCleared = false;
+function queueRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => { if (document.visibilityState === "visible") void guarded(refresh); }, 180);
 }
 function setView(next) {
   view = Object.hasOwn(labels, next) ? next : "all";
@@ -68,7 +203,7 @@ function renderTopics() {
     for (const t of new Set([...(record.topics || []), ...(record.tags || [])])) counts.set(t, (counts.get(t) || 0) + 1);
   }
   $("topics").innerHTML = [...counts].sort((a, b) => b[1] - a[1]).map(([t, count], i) =>
-    `<button class="topic-btn ${topic === t ? "active" : ""}" data-topic="${escape(t)}"><span class="topic-dot" style="--dot:${palette[i % palette.length][1]}"></span>${escape(t)}<em>${count}</em></button>`
+    `<button class="topic-btn ${topic === t ? "active" : ""}" data-topic="${escape(t)}" aria-pressed="${topic === t}"><span class="topic-dot" style="--dot:${palette[i % palette.length][1]}"></span>${escape(t)}<em>${count}</em></button>`
   ).join("") || '<p class="no-topics">阅读之后，主题会自然出现</p>';
 }
 function renderDigest() {
@@ -79,13 +214,74 @@ function renderDigest() {
     const t = record.topics?.[0] || "其他阅读";
     topics.set(t, (topics.get(t) || 0) + 1);
   }
-  const reading = Math.max(1, Math.round(pages.reduce((n, p) => n + p.wordCount, 0) / 400));
-  $("digest").innerHTML = `<h2>✦ 昨天，你留下了 ${pages.length} 页记忆</h2><p>内容主要围绕 ${[...topics.keys()].map(escape).join("、")}，保存正文约 ${reading} 分钟阅读量。<br>下面是昨日访问过的内容；点击卡片，展开摘要与原文。</p><div class="digest-groups">${[...topics].map(([t, n]) => `<button data-topic="${escape(t)}">${escape(t)} · ${n} 篇</button>`).join("")}</div>`;
+  const reading = Math.max(1, Math.round(pages.reduce((n, p) => n + (p.wordCount || 0), 0) / 400));
+  const ranked = pages.filter((record) => record.text?.length >= 180).sort((a, b) =>
+    digestWeight(b) - digestWeight(a) || b.lastVisited - a.lastVisited);
+  const selected = [];
+  const seenExcerpts = new Set();
+  const seenTopics = new Set();
+  // Give different themes a turn before filling the remaining slots by weight.
+  for (const diverse of [true, false]) {
+    for (const record of ranked) {
+      if (selected.length >= 5 || selected.some((item) => item.id === record.id)) continue;
+      const excerpt = digestExcerpt(record);
+      const theme = record.topics?.[0] || "其他阅读";
+      if (!excerpt || seenExcerpts.has(excerpt) || (diverse && seenTopics.has(theme))) continue;
+      selected.push({...record, digestExcerpt: excerpt});
+      seenExcerpts.add(excerpt); seenTopics.add(theme);
+    }
+  }
+  const highlights = selected.length ? `<h3 class="digest-section-title">值得再看 · 正文精选摘录</h3><div class="digest-highlights">${selected.map((record) => {
+    let source = record.siteName;
+    try { source ||= new URL(record.url).hostname; } catch { source ||= "网页"; }
+    return `<button class="digest-item" data-digest-id="${escape(record.id)}"><span class="digest-item-heading">${escape(record.title)}</span><q>${escape(record.digestExcerpt)}</q><span class="digest-item-source">${escape(source)} · ${date(record.lastVisited)} · 打开正文 ↗</span></button>`;
+  }).join("")}</div>` : '<p class="digest-no-excerpts">昨日记录暂未保存足够正文。下方链接仍可帮助你回到原网页。</p>';
+  $("digest").innerHTML = `<h2>✦ 昨天，你留下了 ${pages.length} 页记忆</h2><p>内容主要围绕 ${[...topics.keys()].map(escape).join("、")}，保存正文约 ${reading} 分钟阅读量。<br>精选摘录直接来自已保存正文；完整记录仍在下方。</p><div class="digest-groups">${[...topics].map(([t, n]) => `<button data-topic="${escape(t)}">${escape(t)} · ${n} 篇</button>`).join("")}</div>${highlights}`;
 }
-function render() {
+function digestWeight(record) {
+  return (record.starred ? 4 : 0) + Math.min(record.tags?.length || 0, 3) + (record.topics?.length ? 1 : 0)
+    + Math.min(record.wordCount || 0, 3000) / 1000;
+}
+function digestExcerpt(record) {
+  const body = record.text.slice(0, 6000);
+  // Avoid trusting an old meta-description summary as a quotation from the body.
+  const paragraphs = body.split(/\n+/).map((part) => part.trim()).filter((part) =>
+    part.length >= 45 && !/^(cookie|subscribe|sign in|log in|订阅|登录|版权)/i.test(part));
+  return (paragraphs[0] || body).replace(/\s+/g, " ").trim().slice(0, 220);
+}
+function matchSnippet(record, tokens) {
+  let summary = record.summary;
+  const text = record.text || "";
+  const lower = text.toLowerCase();
+  const found = tokens.find((t) => lower.includes(t));
+  if (found) {
+    const at = lower.indexOf(found);
+    summary = `${at > 40 ? "…" : ""}${text.slice(Math.max(0, at - 40), at + 160)}${text.length > at + 160 ? "…" : ""}`;
+  }
+  return summary;
+}
+function highlighted(text, tokens) {
+  // Highlight literal evidence only; never insert unescaped source HTML.
+  const sorted = tokens.filter((t) => t.length > 1).sort((a, b) => b.length - a.length).slice(0, 30);
+  if (!sorted.length) return escape(text);
+  const escapedTokens = sorted.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const pattern = new RegExp(`(${escapedTokens.join("|")})`, "ig");
+  return String(text || "").split(pattern).map((part, i) => i % 2 ? `<mark>${escape(part)}</mark>` : escape(part)).join("");
+}
+async function render() {
+  const requestId = ++renderRequest;
   if (!Object.hasOwn(labels, view)) view = "all";
-  const pages = filterRecords(records, {view, topic, query: $("search").value, sort: $("sort").value, from: $("from-date").value, to: $("to-date").value});
-  document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === view && !topic));
+  const query = $("search").value.trim();
+  const from = $("from-date").value;
+  const to = $("to-date").value;
+  const key = JSON.stringify([view, topic, query, $("sort").value, from, to]);
+  if (key !== resultKey) { visibleCount = PAGE_SIZE; resultKey = key; }
+  const invalidRange = from && to && from > to;
+  const filters = {view, topic, query, sort: $("sort").value, from, to};
+  document.querySelectorAll("[data-view]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.view === view && !topic);
+    if (button.dataset.view === view && !topic) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
+  });
   $("page-title").innerHTML = `${escape(topic || titles[view])}<span>.</span>`;
   $("page-subtitle").textContent = topic ? `围绕「${topic}」的内容与阅读记忆。` : subtitles[view];
   $("breadcrumb").innerHTML = `知识库 <span>/</span> ${escape(topic || labels[view])}`;
@@ -93,45 +289,68 @@ function render() {
   $("starred-count").textContent = records.filter((r) => r.starred && !r.archived).length;
   $("archive-count").textContent = records.filter((r) => r.archived).length;
   $("yesterday-count").textContent = records.filter((r) => !r.archived && visitedOn(r, yesterdayKey())).length;
-  $("result-label").textContent = $("search").value ? `搜索「${$("search").value}」` : topic ? `${topic} · 相关内容` : view === "yesterday" ? "昨天读过的内容" : "你的阅读收藏";
-  $("result-count").textContent = `${pages.length} 条内容${demo ? " · 演示数据" : ""}`;
-  renderTopics();
-  renderDigest();
-  $("cards").innerHTML = pages.map((record) => {
+  $("result-label").textContent = query ? `搜索「${query}」` : topic ? `${topic} · 相关内容` : view === "yesterday" ? "昨天留下的内容" : "你的阅读记录";
+  renderTopics(); renderDigest(); renderWelcome();
+  $("onboarding").hidden = !extension || demo || hostGranted || onboardingDismissed;
+  let pages;
+  $("search-warning").hidden = !query || !workerFailed;
+  if (invalidRange) pages = [];
+  else if (!query) pages = filterRecords(records, filters);
+  else {
+    const cached = completedSearch?.revision === recordsRevision && completedSearch.key === key;
+    if (!cached) {
+      $("result-count").textContent = "正在查找…";
+      $("cards").replaceChildren(); $("cards").setAttribute("aria-busy", "true");
+      $("empty").hidden = true; $("pagination").hidden = true;
+    }
+    try {
+      const ids = await searchInWorker(filters, key, requestId);
+      if (requestId !== renderRequest || ids === null) return;
+      pages = ids.map((id) => recordLookup.get(id)).filter(Boolean);
+    } catch {
+      if (requestId !== renderRequest) return;
+      $("search-warning").hidden = false;
+      $("search-warning").textContent = "检索线程暂不可用，正在使用本地备用检索。内容仍保存在本机；可重新打开管理页恢复。";
+      if (!workerWarningShown) { workerWarningShown = true; toast("本地检索线程暂不可用，已切换备用检索"); }
+      // Paint the clear pending state and explanation before the fallback computation.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (requestId !== renderRequest) return;
+      pages = filterRecords(records, filters);
+    }
+  }
+  if (requestId !== renderRequest) return;
+  $("cards").setAttribute("aria-busy", "false");
+  $("result-count").textContent = `${pages.length} 条内容${demo ? " · 演示数据" : ""}${query && workerFailed ? " · 备用检索" : ""}`;
+  const tokens = searchTokens(query);
+  $("cards").innerHTML = pages.slice(0, visibleCount).map((record) => {
     const hash = [...record.url].reduce((sum, c) => sum + c.charCodeAt(0), 0);
     const [bg, fg, symbol, caption] = palette[hash % palette.length];
-    const host = new URL(record.url).hostname.replace(/^www\./, "");
-    let summary = record.summary;
-    const tokens = searchTokens($("search").value);
-    const at = tokens.length ? (record.text || "").toLowerCase().indexOf(tokens.find((t) => (record.text || "").toLowerCase().includes(t)) || "\0") : -1;
-    if (at >= 0) summary = `${at > 40 ? "…" : ""}${record.text.slice(Math.max(0, at - 40), at + 160)}…`;
+    let host;
+    try { host = new URL(record.url).hostname.replace(/^www\./, ""); } catch { host = "未知来源"; }
     return `<div class="card" data-id="${escape(record.id)}">
-      <button class="star-button ${record.starred ? "starred" : ""}" data-action="star" aria-label="${record.starred ? "取消长期保留" : "长期保留"}">${record.starred ? "★" : "☆"}</button>
+      <button class="star-button ${record.starred ? "starred" : ""}" data-action="star" aria-label="${record.starred ? "取消长期保留" : "长期保留"}" aria-pressed="${Boolean(record.starred)}">${record.starred ? "★" : "☆"}</button>
       <button class="card-open" data-action="open" aria-label="阅读：${escape(record.title)}">
-        <div class="card-cover" style="--cover-bg:${bg};--cover-fg:${fg}"><span class="cover-domain">${escape(host.toUpperCase())}</span><span class="cover-symbol">${symbol}</span><span class="cover-title">${caption}</span><span class="saved-badge">${record.demo ? "演示内容" : record.captureStatus === "article" ? "✓ 正文已保存" : "↗ 链接已保存"}</span></div>
-        <div class="card-body"><div class="source"><span class="source-icon">${escape(host[0].toUpperCase())}</span><span>${escape(record.siteName || host)}</span><span>${record.captureStatus === "article" ? "网页文章" : "网页链接"}</span></div><h2>${escape(record.title)}</h2><p class="card-summary">${escape(summary)}</p></div>
+        <div class="card-cover" style="--cover-bg:${bg};--cover-fg:${fg}"><span class="cover-domain">${escape(host.toUpperCase())}</span><span class="cover-symbol" aria-hidden="true">${symbol}</span><span class="cover-title">${caption}</span><span class="saved-badge">${record.demo ? "演示内容" : record.captureStatus === "article" ? record.truncated ? "✓ 正文已保存 · 已截断" : "✓ 正文已保存" : "↗ 链接已保存"}</span></div>
+        <div class="card-body"><div class="source"><span class="source-icon" aria-hidden="true">${escape(host[0].toUpperCase())}</span><span>${escape(record.siteName || host)}</span><span>${record.captureStatus === "article" ? "网页文章" : "网页链接"}</span></div><h2>${highlighted(record.title, tokens)}</h2><p class="card-summary">${highlighted(matchSnippet(record, tokens), tokens)}</p></div>
       </button>
       <div class="card-tags">${[...(record.topics || []), ...(record.tags || [])].slice(0, 4).map((t) => `<button class="tag" data-topic="${escape(t)}">${escape(t)}</button>`).join("") || '<span class="tag">未分类</span>'}</div>
       <div class="card-footer"><span>◷ ${date(record.lastVisited)} · ${(record.visits || []).length} 次访问</span><button data-action="archive" aria-label="${record.archived ? "移出归档" : "归档"}">${record.archived ? "↶" : "▤"}</button></div>
     </div>`;
   }).join("");
+  const displayed = Math.min(pages.length, visibleCount);
+  $("pagination").hidden = pages.length <= PAGE_SIZE;
+  $("page-progress").textContent = `已显示 ${displayed} / ${pages.length} 条`;
+  $("load-more").hidden = displayed >= pages.length;
   $("empty").hidden = pages.length > 0;
-  if (!pages.length && records.length) {
-    $("empty").querySelector("h2").textContent = "暂时没有匹配的内容";
-    $("empty").querySelector("p").textContent = "试试更短的关键词，或调整主题与时间范围。";
-    $("empty").querySelector("a").hidden = true;
-    $("demo-btn").hidden = true;
+  $("reset-results").hidden = !query && !topic && !from && !to && view === "all";
+  if (!pages.length && (records.length || query || topic || from || to || view !== "all")) {
+    $("empty").querySelector("h2").textContent = invalidRange ? "开始日期应早于结束日期" : view === "yesterday" && !query && !topic && !from && !to ? "昨天还没有留下阅读记录" : "暂时没有匹配的内容";
+    $("empty").querySelector("p").textContent = invalidRange ? "调整时间范围后，结果会重新显示。" : "试试更短的关键词，或调整主题与时间范围。已归档的内容可在左侧「已归档」中查找。";
+    $("sample-link").hidden = true; $("demo-btn").hidden = true;
   } else if (!pages.length) {
-    $("empty").querySelector("h2").textContent = "你的下一次阅读，就是第一段记忆";
-    $("empty").querySelector("p").innerHTML = "默认点击工具栏「拾页」即可保存当前页。<br>若开启全站自动，打开网页短暂停留也会入库。";
-    $("empty").querySelector("a").hidden = false;
-    $("demo-btn").hidden = false;
-  }
-  if (demo) {
-    $("welcome").hidden = false;
-    $("welcome").classList.add("demo-notice");
-    $("welcome").querySelector("strong").textContent = "管理页演示 · 示例内容";
-    $("welcome").querySelector("p").textContent = extension ? "演示数据不会写入知识库。点击右侧 × 返回真实记录。" : "这是浏览器预览。加载 Chrome 扩展后，才会自动保存你访问的网页。";
+    $("empty").querySelector("h2").textContent = config.paused ? "保存已暂停，恢复后开始积累" : "你的下一次阅读，就是第一段记忆";
+    $("empty").querySelector("p").textContent = hostGranted ? "打开一篇文章，在前台停留片刻后回到这里，正文与访问时间会自动出现。" : "先在上方开启自动记录，或打开一篇文章后点击工具栏「拾页」保存当前页。";
+    $("sample-link").hidden = config.paused; $("demo-btn").hidden = false;
   }
 }
 async function changePage(id, changes) {
@@ -142,96 +361,148 @@ async function changePage(id, changes) {
   });
   await refresh();
 }
-function showReader(id) {
+function showReader(id, {preserveDraft = false, preserveTab = false} = {}) {
   const record = records.find((r) => r.id === id);
-  if (!record) return;
+  if (!record) { toast("记录已不存在，请刷新后重试"); return; }
+  const sameRecord = selectedId === id && $("reader").open;
   selectedId = id;
   $("reader-title").textContent = record.title;
   $("reader-meta").textContent = `${record.siteName} ${record.author ? `· ${record.author}` : ""} · 首次保存 ${date(record.firstVisited, true)}`;
-  $("original-link").href = record.url;
-  $("reader-status").textContent = record.captureStatus === "article" ? "正文已保存在本机" : "仅保存链接与短内容";
-  $("reader-summary").textContent = record.summary;
+  try { $("original-link").href = canonicalUrl(record.url); $("original-link").hidden = false; } catch { $("original-link").hidden = true; }
+  $("reader-status").textContent = record.captureStatus === "article" ? record.truncated ? "正文已保存 · 长内容已截断" : "正文已保存在本机" : "仅保存链接与短内容";
+  $("reader-summary").textContent = record.summarySource === "body" ? record.summary : summarize(record.text);
   $("reader-text").textContent = record.text || "该网页暂无可提取的正文，你仍可通过上方链接打开原网页。";
   $("reader-star").textContent = record.starred ? "★" : "☆";
   $("reader-star").style.color = record.starred ? "#c49a46" : "";
+  $("reader-star").setAttribute("aria-label", record.starred ? "取消长期保留" : "长期保留");
+  $("reader-star").setAttribute("aria-pressed", String(Boolean(record.starred)));
   $("reader-archive").textContent = record.archived ? "↶" : "▤";
-  $("tag-input").value = (record.tags || []).join(", ");
+  $("reader-archive").setAttribute("aria-label", record.archived ? "移出归档" : "归档");
+  if (!preserveDraft || !sameRecord || !tagsDirty) { $("tag-input").value = (record.tags || []).join(", "); tagsDirty = false; }
+  $("tag-draft-status").hidden = !tagsDirty;
   $("reader-visits").replaceChildren();
   for (const time of [...(record.visits || [])].reverse()) {
-    const line = document.createElement("div");
-    line.textContent = `◷ ${date(time, true)}`;
-    $("reader-visits").append(line);
+    const line = document.createElement("div"); line.textContent = `◷ ${date(time, true)}`; $("reader-visits").append(line);
   }
-  readerTab(false);
+  if (!preserveTab || !sameRecord) readerTab(false);
   if (!$("reader").open) $("reader").showModal();
 }
 function readerTab(visits) {
-  $("reader-text").hidden = visits;
-  $("reader-visits").hidden = !visits;
-  $("body-tab").classList.toggle("active", !visits);
-  $("visits-tab").classList.toggle("active", visits);
+  $("reader-text").hidden = visits; $("reader-visits").hidden = !visits;
+  $("body-tab").classList.toggle("active", !visits); $("visits-tab").classList.toggle("active", visits);
 }
-async function guarded(action) {
-  try { await action(); } catch (error) { console.error(error); toast(`操作失败：${error.message}`); }
+function resetResults() {
+  clearTimeout(searchTimer); $("search").value = ""; $("from-date").value = ""; $("to-date").value = ""; topic = ""; setView("all");
 }
-
 document.addEventListener("click", (event) => {
+  const digestButton = event.target.closest("[data-digest-id]");
+  if (digestButton) { showReader(digestButton.dataset.digestId); return; }
   const topicButton = event.target.closest("[data-topic]");
-  if (topicButton) { topic = topic === topicButton.dataset.topic ? "" : topicButton.dataset.topic; if (view === "archive") view = "all"; render(); return; }
+  if (topicButton) { topic = topic === topicButton.dataset.topic ? "" : topicButton.dataset.topic; render(); return; }
   const nav = event.target.closest("[data-view]");
   if (nav) { setView(nav.dataset.view); return; }
   const action = event.target.closest("[data-action]");
   if (action) {
-    const record = records.find((r) => r.id === action.closest("[data-id]").dataset.id);
+    const record = records.find((r) => r.id === action.closest("[data-id]")?.dataset.id);
+    if (!record) { toast("记录已不存在，请刷新后重试"); return; }
     if (action.dataset.action === "open") showReader(record.id);
     if (action.dataset.action === "star") void guarded(() => changePage(record.id, {starred: !record.starred}));
     if (action.dataset.action === "archive") void guarded(async () => { await changePage(record.id, {archived: !record.archived}); toast(record.archived ? "已移出归档" : "已归档，仍可在归档中查找"); });
   }
 });
-$("search").addEventListener("input", render);
+$("search").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  // Discard any response for the previous query as soon as typing resumes.
+  renderRequest++;
+  if ($("search").matches(":focus")) $("result-count").textContent = "正在查找…";
+  searchTimer = setTimeout(render, 160);
+});
+$("search").addEventListener("keydown", (event) => { if (event.key === "Enter") { clearTimeout(searchTimer); render(); } });
 $("sort").addEventListener("change", render);
 for (const id of ["from-date", "to-date"]) $(id).addEventListener("change", render);
+$("load-more").onclick = () => { visibleCount += PAGE_SIZE; render(); };
+$("reset-results").onclick = resetResults;
 $("review-btn").onclick = () => setView("yesterday");
-$("filter-btn").onclick = () => { $("date-filters").hidden = !$("date-filters").hidden; };
+$("filter-btn").onclick = () => { $("date-filters").hidden = !$("date-filters").hidden; $("filter-btn").setAttribute("aria-expanded", String(!$("date-filters").hidden)); };
 $("clear-filter").onclick = () => { $("from-date").value = ""; $("to-date").value = ""; render(); };
-$("grid-btn").onclick = () => { $("cards").classList.remove("list"); $("grid-btn").classList.add("selected"); $("list-btn").classList.remove("selected"); };
-$("list-btn").onclick = () => { $("cards").classList.add("list"); $("list-btn").classList.add("selected"); $("grid-btn").classList.remove("selected"); };
+function setLayout(list) {
+  $("cards").classList.toggle("list", list); $("grid-btn").classList.toggle("selected", !list); $("list-btn").classList.toggle("selected", list);
+  $("grid-btn").setAttribute("aria-pressed", String(!list)); $("list-btn").setAttribute("aria-pressed", String(list));
+}
+$("grid-btn").onclick = () => setLayout(false);
+$("list-btn").onclick = () => setLayout(true);
 $("dismiss-welcome").onclick = () => {
-  if (demo && extension) { demo = false; records = []; $("welcome").classList.remove("demo-notice"); void guarded(refresh); }
-  $("welcome").hidden = true;
+  if (demo && extension) { demo = false; records = []; demoWasCleared = false; void guarded(refresh); }
+  else { welcomeDismissed = true; $("welcome").hidden = true; }
 };
-$("demo-btn").onclick = () => { demo = true; records = demoPages(); render(); };
+$("demo-btn").onclick = () => { demo = true; records = demoPages(); demoWasCleared = false; selectedId = undefined; syncSearchRecords(); updateModeUI(); render(); };
+$("keep-manual").onclick = () => { onboardingDismissed = true; $("onboarding").hidden = true; toast("点击工具栏「拾页」即可保存当前网页；在设置中可随时开启自动记录"); };
+// Permission request is created synchronously in the actual button handler.
+function enableAutomatic() {
+  if (!extension) { toast("加载正式扩展后才能授权采集"); return; }
+  const permission = chrome.permissions.request({origins: HOST_ORIGINS});
+  void guarded(async () => {
+    const granted = await permission;
+    if (!granted) { toast("未授权自动记录，你仍可点击插件保存当前页"); return; }
+    await loadSettings(); render(); toast(config.paused ? "已授权自动记录；保存仍处于暂停，可在左下角恢复" : "自动记录已开启，打开网页前台停留片刻即可保存");
+  });
+}
+$("enable-auto").onclick = enableAutomatic;
+$("settings-enable-auto").onclick = enableAutomatic;
+$("settings-disable-auto").onclick = () => void guarded(async () => {
+  await requestMessage({type: "REVOKE_HOST_ACCESS"}); await loadSettings(); render(); toast("已关闭全站自动记录，现有内容保留");
+});
 $("reader-close").onclick = () => $("reader").close();
+$("reader").addEventListener("close", () => { selectedId = undefined; tagsDirty = false; });
+$("tag-input").addEventListener("input", () => { tagsDirty = true; $("tag-draft-status").hidden = false; });
 $("body-tab").onclick = () => readerTab(false);
 $("visits-tab").onclick = () => readerTab(true);
 for (const [id, field] of [["reader-star", "starred"], ["reader-archive", "archived"]]) {
   $(id).onclick = () => void guarded(async () => {
     const r = records.find((r) => r.id === selectedId);
-    await changePage(r.id, {[field]: !r[field]}); showReader(r.id);
+    if (!r) throw new Error("记录已不存在");
+    await changePage(r.id, {[field]: !r[field]});
   });
 }
 $("save-tags").onclick = () => void guarded(async () => {
+  if (!selectedId) throw new Error("请先打开一条记录");
   const tags = [...new Set($("tag-input").value.split(/[,，]/).map((t) => t.trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
-  await changePage(selectedId, {tags}); toast("标签已保存");
+  await changePage(selectedId, {tags}); tagsDirty = false; $("tag-draft-status").hidden = true; toast("标签已保存");
 });
-$("delete-page").onclick = () => $("confirm-dialog").showModal();
+function openConfirmation(action) {
+  confirmAction = action;
+  pendingDeleteId = action === "delete" ? selectedId : undefined;
+  $("confirm-title").textContent = action === "clear" ? demo ? "清空演示数据？" : "清空知识库并暂停保存？" : "删除这条记录？";
+  $("confirm-copy").textContent = action === "clear" ? demo ? "只删除当前演示内容，不影响你的真实知识库或采集设置。" : "全部正文、摘要、标签和访问记录将从本机删除，同时暂停保存。此操作无法撤销，建议先导出备份。" : "正文、摘要与访问记录将从本机移除，自动浏览不会重新保存这个网址。需要时可点击插件手动保存。";
+  $("confirm-delete").textContent = action === "clear" ? demo ? "清空演示数据" : "清空并暂停保存" : "确认删除";
+  $("confirm-dialog").showModal();
+}
+$("delete-page").onclick = () => { if (selectedId) openConfirmation("delete"); };
+$("clear-library").onclick = () => openConfirmation("clear");
 $("cancel-delete").onclick = () => $("confirm-dialog").close();
 $("confirm-delete").onclick = () => void guarded(async () => {
-  if (demo) records = records.filter((r) => r.id !== selectedId);
-  else await mutatePage(selectedId, () => null);
-  $("confirm-dialog").close(); $("reader").close(); await refresh(); toast("记录已删除");
+  const button = $("confirm-delete"); button.disabled = true;
+  try {
+    if (confirmAction === "clear") {
+      if (demo) { records = []; demoWasCleared = true; }
+      else { await requestMessage({type: "CLEAR_LIBRARY"}); await loadSettings(); }
+    } else {
+      if (!pendingDeleteId) throw new Error("记录已不存在");
+      if (demo) records = records.filter((r) => r.id !== pendingDeleteId);
+      else await mutatePage(pendingDeleteId, () => null);
+    }
+    $("confirm-dialog").close(); $("reader").close(); await refresh(); showStorageInfo();
+    if ($("settings").open) $("enabled").checked = !config.paused;
+    toast(confirmAction === "clear" ? demo ? "演示内容已清空" : "知识库已清空，保存已暂停" : "记录已删除，自动浏览不会重新保存");
+  } finally { button.disabled = false; }
 });
 $("pause-btn").onclick = () => void guarded(async () => {
-  await saveSettings({...config, paused: !config.paused}); toast(config.paused ? "保存已暂停" : "已恢复保存");
+  await saveSettings({...config, paused: !config.paused}); render(); toast(config.paused ? "保存已暂停" : hostGranted ? "自动保存已恢复" : "已恢复点击保存，自动记录仍需授权");
 });
 function showSettings() {
-  $("enabled").checked = !config.paused;
-  $("reminder").checked = config.reminder;
-  $("capture-delay").value = String(config.captureDelay);
-  $("excluded-domains").value = config.excludedDomains.join("\n");
-  const bytes = new Blob([JSON.stringify(records)]).size;
-  $("storage-info").textContent = `${records.length} 条记录 · 正文与元数据约 ${(bytes / 1024 / 1024).toFixed(2)} MB${demo ? "（演示）" : ""}`;
-  $("settings").showModal();
+  $("enabled").checked = !config.paused; $("reminder").checked = config.reminder;
+  $("capture-delay").value = String(config.captureDelay); $("excluded-domains").value = config.excludedDomains.join("\n");
+  showStorageInfo(); updateModeUI(); if (!$("settings").open) $("settings").showModal();
 }
 $("settings-btn").onclick = showSettings;
 $("about-btn").onclick = showSettings;
@@ -240,44 +511,53 @@ $("settings-form").onsubmit = (event) => {
   event.preventDefault();
   void guarded(async () => {
     await saveSettings({...config, paused: !$("enabled").checked, reminder: $("reminder").checked, captureDelay: Number($("capture-delay").value), excludedDomains: normalizeDomains($("excluded-domains").value)});
-    toast("设置已保存"); $("settings").close();
+    render(); toast("设置已保存"); $("settings").close();
   });
 };
-$("export-btn").onclick = () => {
-  const blob = new Blob([JSON.stringify({version: 1, exportedAt: new Date().toISOString(), pages: records}, null, 2)], {type: "application/json"});
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a"); anchor.href = url; anchor.download = `拾页-${new Date().toISOString().slice(0, 10)}.json`; anchor.click();
+$("export-btn").onclick = () => void guarded(async () => {
+  const latest = demo ? records : await allPages();
+  const blob = new Blob([JSON.stringify({version: 1, exportedAt: new Date().toISOString(), pages: latest}, null, 2)], {type: "application/json"});
+  const url = URL.createObjectURL(blob); const anchor = document.createElement("a");
+  anchor.href = url; anchor.download = `拾页-${new Date().toISOString().slice(0, 10)}${demo ? "-演示" : ""}.json`; anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000); toast(demo ? "已导出演示数据" : "已导出本机记录");
-};
+});
+$("import-btn").onclick = () => { if (demo) toast("请加载正式扩展并退出演示后导入"); else $("import-file").click(); };
 $("import-file").onchange = (event) => void guarded(async () => {
   const file = event.target.files[0];
   if (!file) return;
-  if (file.size > 50 * 1024 * 1024) throw new Error("文件超过 50 MB，请拆分导入");
-  const data = JSON.parse(await file.text());
-  if (data.version !== 1 || !Array.isArray(data.pages) || data.pages.length > 10000) throw new Error("请导入拾页导出的 JSON 文件");
-  const incoming = data.pages.map((p) => {
-    if (typeof p.url !== "string" || typeof p.title !== "string" || typeof p.text !== "string" || !Number.isFinite(p.firstVisited) || !Number.isFinite(p.lastVisited)) throw new Error("记录格式不正确");
-    const normalized = mergeCapture(undefined, {url: canonicalUrl(p.url), title: p.title, text: p.text, author: p.author, siteName: p.siteName}, p.firstVisited);
-    const visits = Array.isArray(p.visits) ? p.visits.filter((n) => Number.isFinite(n) && n > 0 && n < 8640000000000000) : [p.lastVisited];
-    return {...normalized, visits, lastVisited: p.lastVisited, starred: p.starred === true, archived: p.archived === true, tags: Array.isArray(p.tags) ? p.tags.filter((s) => typeof s === "string").map((s) => s.slice(0, 40)).slice(0, 20) : []};
-  });
-  if (demo) throw new Error("请加载正式扩展后导入，演示模式不写入数据");
-  // Existing content wins; importing an old backup must not overwrite newer records.
-  const existing = new Set(records.map((p) => p.id));
-  const additions = incoming.filter((p) => !existing.has(p.id));
-  await importPages(additions); await refresh(); showStorageInfo(); toast(`已导入 ${additions.length} 条，跳过已有记录`);
-  event.target.value = "";
+  try {
+    if (demo) throw new Error("请加载正式扩展并退出演示后导入");
+    if (file.size > 50 * 1024 * 1024) throw new Error("文件超过 50 MB，请拆分导入");
+    const data = JSON.parse(await file.text());
+    if (data.version !== 1 || !Array.isArray(data.pages) || data.pages.length > 10000) throw new Error("请导入拾页导出的 JSON 文件");
+    const incoming = data.pages.map((p) => {
+      if (!p || typeof p.url !== "string" || typeof p.title !== "string" || typeof p.text !== "string" || !Number.isFinite(p.firstVisited) || !Number.isFinite(p.lastVisited) || p.firstVisited <= 0 || p.lastVisited < p.firstVisited || p.lastVisited >= 8640000000000000) throw new Error("记录格式不正确");
+      const normalized = mergeCapture(undefined, {url: canonicalUrl(p.url), title: p.title, text: p.text, author: p.author, siteName: p.siteName}, p.firstVisited);
+      const validVisits = Array.isArray(p.visits) ? p.visits.filter((n) => Number.isFinite(n) && n >= p.firstVisited && n <= p.lastVisited) : [];
+      const visits = validVisits.length ? [...new Set(validVisits)].sort((a, b) => a - b) : [p.firstVisited, ...(p.lastVisited > p.firstVisited ? [p.lastVisited] : [])];
+      return {...normalized, visits, lastVisited: p.lastVisited, starred: p.starred === true, archived: p.archived === true, tags: Array.isArray(p.tags) ? p.tags.filter((s) => typeof s === "string").map((s) => s.slice(0, 40)).slice(0, 20) : []};
+    });
+    const existing = new Set((await allPages()).map((p) => p.id));
+    const unique = new Map(incoming.map((p) => [p.id, p]));
+    const additions = [...unique.values()].filter((p) => !existing.has(p.id));
+    const added = await importPages(additions); await refresh(); showStorageInfo(); toast(`已导入 ${added} 条，跳过已有记录`);
+  } finally { event.target.value = ""; }
 });
 function showStorageInfo() {
-  $("storage-info").textContent = `${records.length} 条记录 · 已保存在本机`;
+  const bytes = new Blob([JSON.stringify(records)]).size;
+  $("storage-info").textContent = `${records.length} 条记录 · 正文与元数据约 ${(bytes / 1024 / 1024).toFixed(2)} MB${demo ? "（演示）" : ""}`;
+  $("clear-library").textContent = demo ? "清空演示数据" : "清空知识库并暂停保存";
 }
 document.addEventListener("keydown", (event) => {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); $("search").focus(); }
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k" && !$("reader").open && !$("settings").open) { event.preventDefault(); $("search").focus(); }
 });
 window.addEventListener("hashchange", () => { view = location.hash.slice(1) || "all"; topic = ""; render(); });
-window.addEventListener("focus", () => void guarded(refresh));
+window.addEventListener("focus", () => { void guarded(loadSettings); queueRefresh(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { void guarded(loadSettings); queueRefresh(); } });
 if (extension) {
-  chrome.runtime.onMessage.addListener((message) => { if (message.type === "PAGE_SAVED") void guarded(refresh); });
-  chrome.storage.onChanged.addListener((changes) => { if (changes.settings) void loadSettings(); });
+  chrome.runtime.onMessage.addListener((message) => { if (message.type === "PAGE_SAVED" || message.type === "LIBRARY_CLEARED") queueRefresh(); });
+  chrome.storage.onChanged.addListener((changes) => { if (changes.settings) void guarded(loadSettings); });
+  chrome.permissions.onAdded.addListener(() => void guarded(loadSettings));
+  chrome.permissions.onRemoved.addListener(() => void guarded(loadSettings));
 }
 await guarded(async () => { await loadSettings(); await refresh(); });
