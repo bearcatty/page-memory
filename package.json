@@ -16,6 +16,6 @@
     "@mozilla/readability": "0.6.0"
   },
   "devDependencies": {
-    "puppeteer-core": "^24.22.3"
+    "puppeteer-core": "25.17.0"
   }
 }
