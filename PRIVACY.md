@@ -3,6 +3,9 @@
 生效日期：2026-11-12
 
 正式网页版（提交 Chrome Web Store 时使用）：
+[https://cdn.jsdelivr.net/gh/bearcatty/page-memory@main/privacy.html](https://cdn.jsdelivr.net/gh/bearcatty/page-memory@main/privacy.html)
+
+备用（若已启用 GitHub Pages）：
 [https://bearcatty.github.io/page-memory/privacy.html](https://bearcatty.github.io/page-memory/privacy.html)
 
 ## 摘要
