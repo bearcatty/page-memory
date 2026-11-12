@@ -9,5 +9,5 @@ const {readFile} = await import("node:fs/promises");
 const manifest = JSON.parse(await readFile(resolve(root, "extension/manifest.json"), "utf8"));
 const target = resolve(root, `artifacts/page-memory-${manifest.version}.zip`);
 await rm(target, {force: true});
-execFileSync("/usr/bin/zip", ["-qr", target, "."], {cwd: resolve(root, "extension")});
+execFileSync("/usr/bin/zip", ["-qr", target, ".", "-x", "fixtures/*", "*.DS_Store"], {cwd: resolve(root, "extension")});
 console.log(target);

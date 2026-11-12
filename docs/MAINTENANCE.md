@@ -46,14 +46,14 @@
 
 ## 3. 数据模型（IndexedDB）
 
-- Database：`page-memory`（version 1）
+- Database：`page-memory`（version 2）
 - Object store：`pages`，`keyPath: id`
 - `id` = `canonicalUrl(url)`（去 utm 等）
 
 `mergeCapture(existing, capture)` 要点：
 
-- 同一次导航（`navigationId`）不重复记 visit
-- 极短新正文不覆盖已有长正文（防 SPA 中间态）
+- 通过最多256个 navigationIds 对同一次导航去重，避免交替标签页重复计数
+- 短占位/错误页不覆盖已有正文及关联元数据
 - `captureStatus`: `article`（正文够长）或 `link`
 
 设置存在 `chrome.storage.local.settings`，默认见 `DEFAULT_SETTINGS`（`core.js`）。
@@ -77,7 +77,7 @@
 3. **Smoke（本机 Chrome）**：`npm run smoke`  
    - 无可选权限时：打开网页**不会**自动入库  
    - 无权限时：`scripting.executeScript` 注入应失败  
-   - 扩展页可写入 IndexedDB（验证存储通路）  
+   - 实际内容脚本经后台提交并出现在管理页（禁止直接写库代替采集）
    - 完整“点击工具栏”手势在无头自动化里不稳定；真机请手动点一次插件确认。
 
 ## 6. 发版流程
@@ -110,3 +110,11 @@
 
 - Issues：https://github.com/bearcatty/page-memory/issues  
 - 不要把密钥、本机绝对路径写进扩展运行时代码；文档里的本机路径仅作开发提示。
+
+## 0.3.0 存储与检索补充
+
+新增 `deleted` store，删除网址持久化停止自动重建；明确手动保存或导入解除。`CLEAR_LIBRARY` 将清空操作与后台写入串行，并先暂停。`importPages` 在一个事务内检查既有记录，不能覆盖并发新采集。
+
+自动消息来源通过 sender origin、实时标签页 URL 和 documentId 校验。Chrome 的 sender.url 在 SPA 中可能仍为注入时的 URL，不可据此要求全路径相等。手动 token 绑定 tab/document，__shiyeCaptureNow 返回提交 Promise。
+
+搜索使用 module Worker，数据快照带 revision，查询带 request ID；不可用时显示备用状态，禁止返回旧结果。新记录及用户修改都采用不可变对象替换以保持 WeakMap 缓存正确。

@@ -1,56 +1,65 @@
 # 拾页 · 浏览记忆（Page Memory）
 
-Chrome Manifest V3 扩展：把网页正文保存在本机，便于稍后找回。
+授权一次，浏览即保存。日后按正文、关键词与访问时间找回看过的网页。
 
-**默认最小权限：点击插件后采集当前页。**  
-全站自动记录是可选能力，需用户主动开启。
+Chrome Manifest V3 扩展，当前版本 **0.3.0**。正文、摘要与索引留在本机；无需账号或 API Key。
 
-- 仓库：https://github.com/bearcatty/page-memory
-- 隐私政策：https://cdn.jsdelivr.net/gh/bearcatty/page-memory@main/privacy.html
-- 上架文案：[`docs/chrome-web-store.md`](docs/chrome-web-store.md)
-- **给 Agent / 维护者**：先读 [`AGENTS.md`](AGENTS.md)，细节见 [`docs/MAINTENANCE.md`](docs/MAINTENANCE.md)
+## 安装与第一条记忆
 
-## 安装（开发者模式）
+1. Chrome 打开 `chrome://extensions`，开启「开发者模式」。
+2. 选择「加载已解压的扩展程序」→ 本项目 `extension/` 文件夹。
+3. 管理页会自动打开。点击 **开启所有网站自动记录**，在 Chrome 提示中授权。
+4. 在新标签页打开普通文章，在前台停留约 2 秒；回到管理页即可看到正文存档和访问时间。
+5. 点击工具栏「拾页」可查看当前模式和保存状态、立即保存、暂停或撤销自动权限。
 
-1. Chrome 打开 `chrome://extensions`
-2. 开启「开发者模式」
-3. 「加载已解压的扩展程序」→ 选择本仓库的 `extension/` 目录
-4. 打开任意网页，点击工具栏「拾页」→ 默认会保存当前页
-5. 若需要打开即自动记录：在弹窗中开启「所有网站自动记录」
+不开启全站权限时，点击扩展图标会保存当前页。安装本身不会默认读取所有网站。
 
-## 功能
+本地加载目录：`/Users/bytedance/work/idea/chrome-memory/extension`。更新后重新加载扩展并刷新已有网页。
 
-- 默认点击采集当前标签页；可选全站自动
-- Readability 提取正文；失败时保留短文本或链接
-- 本地 IndexedDB 存储，支持搜索、筛选、长期保留、归档、昨日回顾
-- 暂停保存、域名排除、JSON 导出/导入
-- 无需账号，正文不上云
+## 已具备的功能
 
-## 开发
+- Readability 正文提取，异步内容与 SPA/hash 路由支持，链接与正文状态区分。
+- URL 去重、真实重访时间记录，多标签页内容更新不重复计数。
+- 本地正文摘录与主题提炼，摘要可与存档正文核对。
+- 卡片/列表管理页，Worker 检索、正文高亮、主题/日期筛选、48 条分页。
+- 长期保留、归档、自定义标签、正文阅读与访问记录。
+- 昨日主题回顾与最多五条精选摘录，可选本地提醒。
+- 暂停、域名排除、可撤销全站授权、JSON 备份/导入。
+- 删除记录后阻止自动重新收录；手动保存或导入可恢复。
+- 清空知识库并暂停保存，避免删除后立即自动回填。
+
+## 验证与开发
 
 ```bash
-npm install
+npm ci
 npm run check
 npm test
-npm run preview
 npm run smoke
+npm run benchmark
+npm run preview
 npm run package
 ```
 
-- `npm run preview`：`http://127.0.0.1:4173` 管理页演示（无扩展权限）
-- `npm run smoke`：启动本机 Chrome，验证点击采集与可选全站自动
-- 打包产物：`artifacts/page-memory-<version>.zip`
+- `preview`：`http://127.0.0.1:4173`，演示管理页；示例不会写入真实知识库。
+- `smoke`：真实 Chrome、隔离临时用户配置，验证正文提取→后台→数据库→管理页及权限边界。不会修改日常 Chrome 用户配置。
+- `benchmark`：2,000 条合成记录的冷/暖检索基准，仅测核心计算，不等于真实用户响应时间。
+- 发布包：`artifacts/page-memory-0.3.0.zip`。不含测试 fixture 或开发依赖。
 
-## 合规说明
+## 已知边界
 
-- `manifest.json` **不**声明默认 `host_permissions`
-- **不**默认注册全站 `content_scripts`
-- 全站访问仅通过 `optional_host_permissions`，由用户在弹窗中授权/撤销
+这是本地浏览记忆产品，尚未提供大模型问答、语义向量检索、知识图谱、账号同步或移动客户端。摘要是正文摘录，搜索是关键词/中文片段/英文拼写容错，无法保证仅凭同义表达找到内容。
 
-## 当前边界
+仅支持普通 HTTP(S) 前台网页。隐身窗口、Chrome 内部页、浏览器 PDF 阅读器、受限页不能采集。单篇正文最多 200,000 字符，超长内容会显示截断；动态错误或登录页可能无法取得完整正文。
 
-- 摘要为本地规则提炼，不是云端大模型
-- 隐身窗口、Chrome 内部页、PDF 阅读器、受限页不采集
-- 卸载扩展会删除本地扩展数据；请先导出备份
+已展示的敏感内容可能进入存档。表单与可编辑区域会移除，但无法自动识别所有私人信息。请按需排除邮箱、金融、聊天等站点。删除单条时保留该 URL 的本地停止记录标记；清空知识库会删除标记并暂停。卸载会移除数据，建议先导出。
 
-Readability 使用 Apache-2.0，见 `extension/vendor/LICENSE-Readability.md`。
+## 文档与仓库
+
+- [产品评估与验收](docs/product-audit-0.3.0.md)
+- [0.3.0 发布说明](docs/release-0.3.0.md)
+- [Chrome Web Store 材料](docs/chrome-web-store.md)
+- [维护入口](AGENTS.md) / [维护手册](docs/MAINTENANCE.md)
+- [隐私政策](https://bearcatty.github.io/page-memory/privacy.html)
+- [代码与反馈](https://github.com/bearcatty/page-memory)
+
+Mozilla Readability：Apache-2.0，见 `extension/vendor/LICENSE-Readability.md`。

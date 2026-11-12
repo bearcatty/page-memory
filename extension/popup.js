@@ -1,97 +1,72 @@
 import {DEFAULT_SETTINGS, localDateKey, visitedOn, canonicalUrl, isExcluded} from "./core.js";
 import {allPages} from "./db.js";
-
-let config;
-let hostGranted = false;
-
-async function refreshHostAccess() {
-  try {
-    const response = await chrome.runtime.sendMessage({type: "HOST_ACCESS_STATUS"});
-    hostGranted = Boolean(response?.granted);
-  } catch {
-    hostGranted = await chrome.permissions.contains({origins: ["http://*/*", "https://*/*"]}).catch(() => false);
-  }
-  document.getElementById("grant").hidden = hostGranted;
-  document.getElementById("revoke").hidden = !hostGranted;
-  document.getElementById("mode-copy").textContent = hostGranted
-    ? "已开启全站自动记录：打开 HTTP(S) 网页并停留片刻会自动入库。可随时关闭。"
-    : "默认仅在你点击插件或「保存当前页」时采集当前标签页，不会默认读取所有网站。";
-}
-
+const $ = (id) => document.getElementById(id);
+const origins = ["http://*/*", "https://*/*"];
+let config, hostGranted = false, busy = false;
+function message(text) { $("current-status").textContent = text; }
 async function refresh() {
-  await refreshHostAccess();
-  const stored = await chrome.storage.local.get("settings");
-  config = {...DEFAULT_SETTINGS, ...stored.settings};
+  hostGranted = await chrome.permissions.contains({origins});
+  config = {...DEFAULT_SETTINGS, ...(await chrome.storage.local.get("settings")).settings};
   const pages = await allPages();
-  document.getElementById("total").textContent = pages.length;
-  document.getElementById("today").textContent = pages.filter((r) => visitedOn(r, localDateKey())).length;
-  document.getElementById("pause").textContent = config.paused ? "继续保存" : "暂停保存";
-  document.getElementById("dot").style.background = config.paused ? "#c9a96a" : hostGranted ? "#7bab95" : "#8f7db4";
-  document.getElementById("status-label").textContent = config.paused
-    ? "保存已暂停"
-    : hostGranted ? "全站自动记录已开启" : "点击后采集当前页";
-
+  $("grant").hidden = hostGranted;
+  $("revoke").hidden = !hostGranted;
+  $("mode-copy").textContent = hostGranted
+    ? "授权已生效。前台打开网页后自动留住正文；可暂停、排除网站或关闭此权限。"
+    : "授权一次，以后浏览时自动保存。不开启也可点击保存当前页，内容始终留在本机。";
+  $("total").textContent = pages.length;
+  $("today").textContent = pages.filter((r) => visitedOn(r, localDateKey())).length;
+  $("pause").textContent = config.paused ? "继续保存" : "暂停保存";
+  $("dot").style.background = config.paused ? "#c9a96a" : hostGranted ? "#7bab95" : "#8f7db4";
+  $("status-label").textContent = config.paused ? "保存已暂停" : hostGranted ? "全站自动记录已开启" : "手动保存模式";
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-  let message = hostGranted
-    ? "打开网页后会自动保存；也可点上方按钮立即保存当前页"
-    : "点击「保存当前页」或打开本弹窗时，会保存当前标签页";
+  let text = "打开普通网页即可保存";
   try {
     const url = canonicalUrl(tab.url);
-    if (isExcluded(url, config.excludedDomains)) message = "此网站已排除，不会采集";
-    else if (pages.some((p) => p.id === url)) message = "当前网页已保存 ✓";
-    else message = hostGranted
-      ? "当前网页尚未入库，保持前台片刻或点「保存当前页」"
-      : "当前网页尚未保存，点「保存当前页」即可写入本机";
-  } catch {
-    message = "浏览器内部页面无法采集";
-  }
-  document.getElementById("current-status").textContent = config.paused ? "恢复后可继续保存浏览内容" : message;
+    const saved = pages.find((p) => p.id === url);
+    text = isExcluded(url, config.excludedDomains) ? "此网站已排除，不会保存" : saved
+      ? `当前网页已留住 · ${saved.captureStatus === "article" ? "正文存档" : "仅链接或短内容"}`
+      : hostGranted ? "尚未保存，前台停留片刻；也可立即保存" : "点击保存当前页，或开启自动记录";
+  } catch { text = "此页面无法采集，请打开普通网页"; }
+  message(config.paused ? "已停止保存，点击继续可恢复" : text);
 }
-
+async function perform(action) {
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll("button").forEach((button) => { button.disabled = true; });
+  try { await action(); } catch (error) { message(`操作失败：${error.message}`); }
+  finally { busy = false; document.querySelectorAll("button").forEach((button) => { button.disabled = false; }); }
+}
 async function saveCurrent() {
-  const status = document.getElementById("current-status");
-  status.textContent = "正在保存当前页…";
+  message("正在提取并保存正文…");
   const response = await chrome.runtime.sendMessage({type: "CAPTURE_ACTIVE_TAB"});
-  if (!response?.ok) {
-    status.textContent = `保存失败：${response?.error || "未知错误"}`;
-    return;
-  }
+  if (!response?.ok) throw new Error(response?.error || "页面未保存，请重试");
   if (response.skipped) {
-    status.textContent = response.reason === "excluded" ? "此网站已排除，不会采集" : "保存已暂停";
+    message(({excluded: "此网站已排除，不会采集", paused: "保存已暂停", navigation: "页面已跳转，请重新保存"})[response.reason] || "本次未保存，请重试");
     return;
   }
+  if (!response.saved) throw new Error("未收到写入完成回执");
   await refresh();
-  document.getElementById("current-status").textContent = response.saved ? "当前网页已保存 ✓" : "已触发采集，请稍候再看管理页";
+  message(response.captureStatus === "article" ? "保存完成 ✓ 正文已留在本机" : "链接已保存，未提取到完整正文");
 }
-
-document.getElementById("save").onclick = () => { void saveCurrent(); };
-document.getElementById("open").onclick = async () => {
-  await chrome.tabs.create({url: chrome.runtime.getURL("app.html")});
-  window.close();
-};
-document.getElementById("pause").onclick = async () => {
-  await chrome.storage.local.set({settings: {...config, paused: !config.paused}});
-  await refresh();
-};
-document.getElementById("grant").onclick = async () => {
-  const response = await chrome.runtime.sendMessage({type: "REQUEST_HOST_ACCESS"});
-  if (!response?.granted) {
-    document.getElementById("current-status").textContent = "未开启全站自动。可继续使用默认的点击采集。";
-    return;
-  }
-  await refresh();
-};
-document.getElementById("revoke").onclick = async () => {
-  await chrome.runtime.sendMessage({type: "REVOKE_HOST_ACCESS"});
-  await refresh();
-};
-document.getElementById("privacy").href = "https://cdn.jsdelivr.net/gh/bearcatty/page-memory@main/privacy.html";
-
-// Opening the popup is an explicit user gesture: save the active tab in default (click) mode.
-refresh()
-  .then(async () => {
-    if (!hostGranted && !config?.paused) await saveCurrent();
-  })
-  .catch((error) => {
-    document.getElementById("current-status").textContent = `读取失败：${error.message}`;
+$("save").onclick = () => void perform(saveCurrent);
+$("open").onclick = () => void perform(async () => { await chrome.tabs.create({url: chrome.runtime.getURL("app.html")}); window.close(); });
+$("pause").onclick = () => void perform(async () => { await chrome.storage.local.set({settings: {...config, paused: !config.paused}}); await refresh(); });
+$("grant").onclick = () => {
+  // Start permission request synchronously inside the user's click.
+  const request = chrome.permissions.request({origins});
+  void perform(async () => {
+    if (!(await request)) { message("未开启自动记录。你仍可手动保存当前页。"); return; }
+    if (config?.paused) await chrome.storage.local.set({settings: {...config, paused: false}});
+    await chrome.runtime.sendMessage({type: "REQUEST_HOST_ACCESS"});
+    await refresh();
+    message("自动记录已开启 ✓ 无需再点击收藏");
   });
+};
+$("revoke").onclick = () => void perform(async () => {
+  const result = await chrome.runtime.sendMessage({type: "REVOKE_HOST_ACCESS"});
+  if (!result?.ok) throw new Error(result?.error || "无法关闭权限");
+  await refresh(); message("自动记录已关闭，已有存档保留在本机");
+});
+$("privacy").href = "https://cdn.jsdelivr.net/gh/bearcatty/page-memory@main/privacy.html";
+chrome.runtime.onMessage.addListener((event) => { if (event.type === "PAGE_SAVED" && !busy) void refresh().catch(() => {}); });
+void perform(async () => { await refresh(); if (!hostGranted && !config.paused) await saveCurrent(); });

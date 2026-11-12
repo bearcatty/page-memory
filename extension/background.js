@@ -1,194 +1,163 @@
 import {DEFAULT_SETTINGS, canonicalUrl, isExcluded, mergeCapture, yesterdayKey, visitedOn} from "./core.js";
-import {allPages, mutatePage} from "./db.js";
+import {allPages, mutatePage, deleteAllPages} from "./db.js";
 
 const HOST_ORIGINS = ["http://*/*", "https://*/*"];
-
-async function settings() {
-  const stored = await chrome.storage.local.get("settings");
-  return {...DEFAULT_SETTINGS, ...stored.settings};
+const manualRequests = new Map();
+const activeDocuments = new Map();
+let clearing = false;
+let writes = Promise.resolve();
+function serializeWrite(operation) {
+  const result = writes.then(operation, operation);
+  writes = result.catch(() => {});
+  return result;
 }
-
+const settings = async () => ({...DEFAULT_SETTINGS, ...(await chrome.storage.local.get("settings")).settings});
+async function hasHostAccess() {
+  return chrome.permissions.contains({origins: HOST_ORIGINS}).catch(() => false);
+}
 async function badge() {
   const config = await settings();
   const auto = await hasHostAccess();
-  if (config.paused) {
-    await chrome.action.setBadgeText({text: "Ⅱ"});
-  } else if (auto) {
-    await chrome.action.setBadgeText({text: "AUTO"});
-  } else {
-    await chrome.action.setBadgeText({text: ""});
-  }
-  await chrome.action.setBadgeBackgroundColor({color: config.paused ? "#c9a96a" : auto ? "#6d5efc" : "#8f7db4"});
+  await chrome.action.setBadgeText({text: config.paused ? "Ⅱ" : auto ? "AUTO" : ""});
+  await chrome.action.setBadgeBackgroundColor({color: config.paused ? "#c9a96a" : "#6d5efc"});
 }
-
-async function hasHostAccess() {
-  try {
-    return await chrome.permissions.contains({origins: HOST_ORIGINS});
-  } catch {
-    return false;
-  }
+function internal(sender) {
+  return sender.id === chrome.runtime.id && sender.url?.startsWith(chrome.runtime.getURL(""));
 }
-
 function isHttpTab(tab) {
-  return Boolean(tab?.id) && /^https?:/i.test(tab.url || "");
+  return Number.isInteger(tab?.id) && !tab.incognito && /^https?:/i.test(tab.url || "");
 }
-
-async function injectCapture(tabId) {
+async function injectCapture(tab) {
+  if (!isHttpTab(tab)) return false;
+  const config = await settings();
+  if (config.paused || isExcluded(tab.url, config.excludedDomains)) return false;
   try {
-    await chrome.scripting.executeScript({
-      target: {tabId, allFrames: false},
-      files: ["vendor/Readability.js", "capture.js"],
-    });
-    return true;
-  } catch {
-    return false;
-  }
+    const results = await chrome.scripting.executeScript({target: {tabId: tab.id, allFrames: false}, files: ["vendor/Readability.js", "capture.js"]});
+    await chrome.tabs.sendMessage(tab.id, {type: "CAPTURE_MODE_CHANGED"}).catch(() => {});
+    if (results[0]?.documentId) activeDocuments.set(tab.id, results[0].documentId);
+    return results[0]?.documentId || true;
+  } catch { return false; }
 }
-
-async function triggerCaptureNow(tabId) {
-  try {
-    await chrome.scripting.executeScript({
-      target: {tabId, allFrames: false},
-      func: () => {
-        if (typeof globalThis.__shiyeCaptureNow === "function") globalThis.__shiyeCaptureNow();
-      },
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function injectAllOpenTabs() {
+async function injectActiveTabs() {
   if (!(await hasHostAccess())) return;
-  const tabs = await chrome.tabs.query({url: HOST_ORIGINS});
-  await Promise.all(tabs.filter(isHttpTab).map((tab) => injectCapture(tab.id)));
+  const tabs = await chrome.tabs.query({active: true, url: HOST_ORIGINS});
+  await Promise.allSettled(tabs.map(injectCapture));
 }
-
 async function captureActiveTab() {
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-  if (!isHttpTab(tab)) return {ok: false, error: "当前标签页不是可采集的网页"};
+  if (!isHttpTab(tab)) return {ok: false, error: "此页面无法保存，请打开普通网页后重试"};
   const config = await settings();
-  if (config.paused) return {ok: true, skipped: true, reason: "paused"};
+  if (config.paused || clearing) return {ok: true, skipped: true, reason: "paused"};
   if (isExcluded(tab.url, config.excludedDomains)) return {ok: true, skipped: true, reason: "excluded"};
-  const injected = await injectCapture(tab.id);
-  if (!injected) return {ok: false, error: "无法注入采集脚本（可能是受限页面）"};
-  await triggerCaptureNow(tab.id);
-  // Give the content script a moment to write, then confirm.
-  await new Promise((r) => setTimeout(r, 400));
-  const source = canonicalUrl(tab.url);
-  const pages = await allPages();
-  const saved = pages.some((p) => p.id === source);
-  return {ok: true, saved, id: source};
+  const documentId = await injectCapture(tab);
+  if (!documentId) return {ok: false, error: "无法读取此页：请检查网站访问权限，或刷新页面后重试"};
+  const token = crypto.randomUUID();
+  manualRequests.set(token, {tabId: tab.id, documentId, url: canonicalUrl(tab.url), expires: Date.now() + 30000});
+  try {
+    const [result] = await chrome.scripting.executeScript({
+      target: {tabId: tab.id, allFrames: false},
+      func: (manualToken) => globalThis.__shiyeCaptureNow?.(manualToken),
+      args: [token],
+    });
+    return result?.result || {ok: false, error: "页面发生了跳转，请重新保存"};
+  } catch (error) { return {ok: false, error: error.message}; }
+  finally { manualRequests.delete(token); }
+}
+async function receiveCapture(payload, sender) {
+  if (sender.id !== chrome.runtime.id || !sender.tab || sender.tab.incognito || sender.frameId !== 0 || !sender.url) throw new Error("采集来源无效");
+  if (!payload || typeof payload.text !== "string" || typeof payload.title !== "string" || typeof payload.navigationId !== "string") throw new Error("网页内容格式无效");
+  const config = await settings();
+  if (clearing || config.paused) return {ok: true, skipped: true, reason: "paused"};
+  if (isExcluded(sender.url, config.excludedDomains)) return {ok: true, skipped: true, reason: "excluded"};
+  const source = canonicalUrl(payload.url);
+  if (new URL(source).origin !== new URL(sender.url).origin) throw new Error("网页来源不匹配");
+  const tab = await chrome.tabs.get(sender.tab.id);
+  if (!isHttpTab(tab) || canonicalUrl(tab.url) !== source) return {ok: true, skipped: true, reason: "navigation"};
+  const manual = manualRequests.get(payload.manualToken);
+  const explicit = Boolean(manual && (manual.documentId === true || manual.documentId === sender.documentId) && manual.tabId === tab.id && manual.url === source && manual.expires > Date.now());
+  if (!explicit && !(await hasHostAccess())) return {ok: true, skipped: true, reason: "permission"};
+  if (!explicit) {
+    if (!activeDocuments.has(tab.id)) {
+      const [context] = await chrome.scripting.executeScript({target: {tabId: tab.id}, func: () => location.href});
+      if (!context?.documentId || canonicalUrl(context.result) !== source) return {ok: true, skipped: true, reason: "navigation"};
+      activeDocuments.set(tab.id, context.documentId);
+    }
+    if (activeDocuments.get(tab.id) !== sender.documentId) return {ok: true, skipped: true, reason: "navigation"};
+  }
+  if (!explicit && !tab.active) return {ok: true, skipped: true, reason: "background"};
+  // Serialize storage writes and deletion. Suppressed URLs cannot be resurrected by auto capture.
+  const record = await mutatePage(source, (existing) => mergeCapture(existing, {...payload, url: source}), {capture: true, explicit});
+  if (!record) return {ok: true, skipped: true, reason: "deleted"};
+  if (explicit) manualRequests.delete(payload.manualToken);
+  chrome.runtime.sendMessage({type: "PAGE_SAVED", id: record.id}).catch(() => {});
+  return {ok: true, saved: true, id: record.id, captureStatus: record.captureStatus};
 }
 
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (!message || typeof message.type !== "string") return;
+  const task = async () => {
+    if (message.type === "CAPTURE_PAGE") return serializeWrite(() => receiveCapture(message.page, sender));
+    if (message.type === "CAPTURE_ACCESS_STATUS") {
+      const config = await settings();
+      return {ok: true, auto: !clearing && !config.paused && !isExcluded(sender.url || "", config.excludedDomains) && await hasHostAccess()};
+    }
+    if (!internal(sender)) throw new Error("仅扩展页面可执行此操作");
+    if (message.type === "CAPTURE_ACTIVE_TAB") return captureActiveTab();
+    if (message.type === "HOST_ACCESS_STATUS") return {ok: true, granted: await hasHostAccess()};
+    // permissions.request is issued directly by a click in popup/app so the user gesture is preserved.
+    if (message.type === "REQUEST_HOST_ACCESS") { await badge(); await injectActiveTabs(); return {ok: true, granted: await hasHostAccess()}; }
+    if (message.type === "REVOKE_HOST_ACCESS") { await chrome.permissions.remove({origins: HOST_ORIGINS}); await badge(); return {ok: true}; }
+    if (message.type === "CLEAR_LIBRARY") return serializeWrite(async () => {
+      clearing = true;
+      try {
+        await chrome.storage.local.set({settings: {...await settings(), paused: true}});
+        await deleteAllPages();
+        chrome.runtime.sendMessage({type: "PAGE_SAVED"}).catch(() => {});
+        return {ok: true};
+      } finally { clearing = false; }
+    });
+    if (message.type === "OPEN_LIBRARY") { await chrome.tabs.create({url: chrome.runtime.getURL("app.html")}); return {ok: true}; }
+    throw new Error("未知操作");
+  };
+  task().then(respond).catch((error) => respond({ok: false, error: error.message}));
+  return true;
+});
 chrome.runtime.onInstalled.addListener(async ({reason}) => {
-  const stored = await chrome.storage.local.get("settings");
-  if (!stored.settings) await chrome.storage.local.set({settings: {...DEFAULT_SETTINGS}});
+  if (!(await chrome.storage.local.get("settings")).settings) await chrome.storage.local.set({settings: {...DEFAULT_SETTINGS}});
   await chrome.alarms.create("daily-review", {periodInMinutes: 60});
-  await badge();
-  if (await hasHostAccess()) await injectAllOpenTabs();
+  await badge(); await injectActiveTabs();
   if (reason === "install") await chrome.tabs.create({url: chrome.runtime.getURL("app.html")});
 });
-
 chrome.runtime.onStartup.addListener(async () => {
   await chrome.alarms.create("daily-review", {periodInMinutes: 60});
-  await badge();
-  if (await hasHostAccess()) await injectAllOpenTabs();
-  await dailyReview();
+  await badge(); await injectActiveTabs(); await dailyReview();
 });
-
-chrome.storage.onChanged.addListener((changes) => { if (changes.settings) void badge(); });
-
-// Auto-inject only after the user explicitly grants optional host access.
-chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
-  if (info.status !== "complete" || !isHttpTab(tab)) return;
-  if (!(await hasHostAccess())) return;
-  void injectCapture(tabId);
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.status === "loading") activeDocuments.delete(tabId);
+  if (info.status === "complete" && tab.active) hasHostAccess().then((auto) => { if (auto) void injectCapture(tab); });
 });
-
-chrome.tabs.onActivated.addListener(async ({tabId}) => {
-  if (!(await hasHostAccess())) return;
-  try {
-    const tab = await chrome.tabs.get(tabId);
-    if (isHttpTab(tab)) void injectCapture(tabId);
-  } catch { /* tab gone */ }
+chrome.tabs.onRemoved.addListener((tabId) => activeDocuments.delete(tabId));
+chrome.tabs.onActivated.addListener(({tabId}) => {
+  hasHostAccess().then(async (auto) => { if (auto) await injectCapture(await chrome.tabs.get(tabId)); }).catch(() => {});
 });
-
-chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (message.type === "CAPTURE_PAGE") {
-    (async () => {
-      if (!sender.tab || sender.tab.incognito || !sender.url) throw new Error("采集来源无效");
-      const config = await settings();
-      if (config.paused || isExcluded(sender.url, config.excludedDomains)) return {ok: true, skipped: true};
-      const payload = message.page;
-      if (!payload || typeof payload.text !== "string") throw new Error("网页内容格式无效");
-      const source = canonicalUrl(sender.url);
-      if (canonicalUrl(payload.url) !== source) throw new Error("网页地址不匹配");
-      const record = await mutatePage(source, (existing) => mergeCapture(existing, {...payload, url: source}));
-      chrome.runtime.sendMessage({type: "PAGE_SAVED", id: record.id}).catch(() => {});
-      return {ok: true, id: record.id};
-    })().then(respond).catch((error) => respond({ok: false, error: error.message}));
-    return true;
-  }
-  if (message.type === "CAPTURE_ACTIVE_TAB") {
-    captureActiveTab().then(respond).catch((error) => respond({ok: false, error: error.message}));
-    return true;
-  }
-  if (message.type === "OPEN_LIBRARY") {
-    chrome.tabs.create({url: chrome.runtime.getURL("app.html")}).then(() => respond({ok: true}));
-    return true;
-  }
-  if (message.type === "HOST_ACCESS_STATUS") {
-    hasHostAccess().then((granted) => respond({ok: true, granted})).catch((error) => respond({ok: false, error: error.message}));
-    return true;
-  }
-  if (message.type === "REQUEST_HOST_ACCESS") {
-    (async () => {
-      const granted = await chrome.permissions.request({origins: HOST_ORIGINS});
-      await badge();
-      if (granted) await injectAllOpenTabs();
-      return {ok: true, granted};
-    })().then(respond).catch((error) => respond({ok: false, error: error.message}));
-    return true;
-  }
-  if (message.type === "REVOKE_HOST_ACCESS") {
-    (async () => {
-      const removed = await chrome.permissions.remove({origins: HOST_ORIGINS});
-      await badge();
-      return {ok: true, removed};
-    })().then(respond).catch((error) => respond({ok: false, error: error.message}));
-    return true;
-  }
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.settings) { void badge(); void injectActiveTabs(); }
 });
-
-chrome.permissions.onAdded.addListener((perms) => {
-  if (perms.origins?.some((origin) => origin.includes("://"))) {
-    void badge();
-    void injectAllOpenTabs();
-  }
-});
-chrome.permissions.onRemoved.addListener(() => { void badge(); });
-
+chrome.permissions.onAdded.addListener(() => { void badge(); void injectActiveTabs(); });
+async function notifyModes() {
+  const tabs = await chrome.tabs.query({});
+  await Promise.allSettled(tabs.map((tab) => chrome.tabs.sendMessage(tab.id, {type: "CAPTURE_MODE_CHANGED"})));
+}
+chrome.permissions.onRemoved.addListener(() => { void badge(); void notifyModes(); });
 async function dailyReview() {
   const config = await settings();
   if (!config.reminder || new Date().getHours() < 9) return;
   const day = yesterdayKey();
-  const {lastReminded} = await chrome.storage.local.get("lastReminded");
-  if (lastReminded === day) return;
+  if ((await chrome.storage.local.get("lastReminded")).lastReminded === day) return;
   const count = (await allPages()).filter((r) => !r.archived && visitedOn(r, day)).length;
   if (!count) return;
-  await chrome.notifications.create("yesterday-review", {
-    type: "basic",
-    iconUrl: "icons/icon128.png",
-    title: "拾页 · 昨日阅读回顾",
-    message: `昨天的 ${count} 个网页已经为你留好。花一分钟，重新遇见值得记住的内容。`,
-  });
+  await chrome.notifications.create("yesterday-review", {type: "basic", iconUrl: "icons/icon128.png", title: "拾页 · 昨日阅读回顾", message: `昨天的 ${count} 个网页已经为你留好。花一分钟，重新遇见值得记住的内容。`});
   await chrome.storage.local.set({lastReminded: day});
 }
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "daily-review") dailyReview().catch(console.error);
-});
-chrome.notifications.onClicked.addListener((id) => {
-  if (id === "yesterday-review") chrome.tabs.create({url: chrome.runtime.getURL("app.html#yesterday")});
-});
+chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === "daily-review") dailyReview().catch(console.error); });
+chrome.notifications.onClicked.addListener((id) => { if (id === "yesterday-review") chrome.tabs.create({url: chrome.runtime.getURL("app.html#yesterday")}); });
