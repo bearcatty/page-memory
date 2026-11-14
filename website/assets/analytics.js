@@ -7,6 +7,7 @@
   if (location.pathname.startsWith("/demo/") || location.pathname.startsWith("/app/")) return;
   const beacon = document.createElement("script");
   beacon.src = "https://static.cloudflareinsights.com/beacon.min.js";
+  beacon.type = "module";
   beacon.defer = true;
   beacon.dataset.cfBeacon = JSON.stringify({token});
   document.head.append(beacon);

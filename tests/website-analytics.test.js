@@ -39,4 +39,5 @@ test("Production loader uses only official beacon with public site token",()=>{
   assert.equal(script.src,"https://static.cloudflareinsights.com/beacon.min.js");
   assert.deepEqual(JSON.parse(script.dataset.cfBeacon),{token});
   assert.equal(script.defer,true);
+  assert.equal(script.type,"module");
 });
