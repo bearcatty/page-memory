@@ -10,6 +10,8 @@ async function files(dir) {
   return result;
 }
 const all=await files(root),htmlFiles=all.filter(p=>p.endsWith(".html"));
+const homepage=await readFile(resolve(root,"index.html"),"utf8");
+const base=homepage.match(/href="([^" ]*)assets\/site\.css"/)?.[1] || "/";
 let links=0;
 for(const file of htmlFiles) {
   const html=await readFile(file,"utf8");
@@ -17,7 +19,8 @@ for(const file of htmlFiles) {
   assert.match(html,/<title>[^<]+<\/title>/,`${file}: missing title`);
   for(const [,url] of html.matchAll(/\b(?:href|src)="([^"#]+)"/g)) {
     if(/^(https?:|mailto:|data:)/.test(url)) continue;
-    const target=decodeURIComponent(url.split(/[?#]/)[0]);
+    let target=decodeURIComponent(url.split(/[?#]/)[0]);
+    if(base!=="/" && target.startsWith(base)) target=target.slice(base.length-1);
     if(!target) continue;
     const path=target.startsWith("/")?resolve(root,`.${target}`):resolve(dirname(file),target);
     const stats=await stat(path).catch(()=>null);
