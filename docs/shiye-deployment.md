@@ -8,7 +8,7 @@ npm run build:site
 npm run check:site
 ```
 
-部署目录为 **`dist/`**，不要部署项目根目录或 `extension/`。目录包含首页、下载、入口指引、演示、帮助、隐私、更新、404、资源、扩展 ZIP 与校验文件。
+部署目录为 **`dist/`**，不要部署项目根目录或 `extension/`。目录包含首页、下载、入口指引、演示、帮助、隐私、404、资源、扩展 ZIP 与校验文件。
 
 开发预览：`npm run preview:site`，地址 `http://127.0.0.1:4174`。
 
@@ -69,3 +69,7 @@ SITE_BASE_PATH=/page-memory/ npm run build:site
 - SSL 正常；www 和 HTTP 按策略重定向；未知页面返回404。
 - 检查托管是否真实应用 `_headers`，资源缓存不使用 immutable（尚未哈希命名）。
 - 商店链接、产品能力与实际发布状态保持一致。
+
+## 官网对外信息
+
+官网不展示 GitHub、Issues、更新记录或仓库地址。二期站内反馈随账号系统交付，见网站架构文档。删除这些链接不改变源仓库本身的公开状态。
