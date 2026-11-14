@@ -63,3 +63,15 @@ npm run package
 - [代码与反馈](https://github.com/bearcatty/page-memory)
 
 Mozilla Readability：Apache-2.0，见 `extension/vendor/LICENSE-Readability.md`。
+
+## shiye.app 官网
+
+官网包含产品首页、下载、知识库入口指引、演示、帮助、隐私与更新记录。网站不会读取扩展内的私人存档。
+
+```bash
+npm run preview:site   # localhost:4174
+npm run build:site     # 部署 dist/
+npm run check:site
+```
+
+[网站架构](docs/website-architecture.md) · [托管配置](docs/shiye-deployment.md)。主域配置集中在 `website/config.json`；商店链接未配置时明确提供开发版ZIP，不伪造上架状态。

@@ -15,8 +15,13 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run check
       - run: npm test
-      - run: npm run package
+      - run: npm run build:site
+      - run: npm run check:site
       - uses: actions/upload-artifact@v7
         with:
           name: page-memory-extension
           path: artifacts/page-memory-*.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shiye-website
+          path: dist/
