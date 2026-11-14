@@ -1,0 +1,32 @@
+name: Roll back website
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Exact release ID from a successful production deployment summary'
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: shiye-production
+  cancel-in-progress: false
+jobs:
+  rollback:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://shiye.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Restore and verify a retained release
+        env:
+          RELEASE: ${{ inputs.release }}
+          SHIYE_SSH_HOST: ${{ vars.SHIYE_SSH_HOST }}
+          SHIYE_SSH_KNOWN_HOSTS: ${{ vars.SHIYE_SSH_KNOWN_HOSTS }}
+          SHIYE_SSH_KEY: ${{ secrets.SHIYE_SSH_KEY }}
+        run: bash scripts/deploy-site.sh rollback "$RELEASE"

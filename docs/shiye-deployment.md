@@ -1,5 +1,29 @@
 # 将官网托管到 shiye.app
 
+## 正式发布：GitHub Actions → Hostinger VPS
+
+正式网站 https://shiye.app/ 托管在 VPS `<VPS_ORIGIN_IP>`，Cloudflare 提供 DNS 代理与 Full (strict) 加密。代码仓库是 `bearcatty/page-memory`。
+
+日常发布：创建分支 → 提交代码 → 打开 PR → 检查通过 → 合并到 `main`。`Quality and website deployment` 工作流会执行依赖审计、扩展检查、测试、官网构建与站点检查，只部署同一次构建的 `dist/` 产物。分支推送和 PR 只做检查，不接触正式环境。较旧的 main 构建不会覆盖较新的 main 提交。
+
+- 流水线：`.github/workflows/quality.yml`。
+- 发布记录：https://github.com/bearcatty/page-memory/actions/workflows/quality.yml 。成功运行的 Summary 显示 release ID；生产环境记录见仓库 Deployments。
+- 重新发布：在上述工作流选择 **Run workflow → main**，重新构建当前 main。
+- 手动回滚：打开 **Roll back website** 工作流，选择 main，填入此前成功发布的完整 release ID。仅能恢复 VPS 仍保留的版本。回滚不会改变 Git 历史；下次 main 发布仍部署 main 的内容。
+- 首次接入前的原始目录 `20261114T031431Z-5c180e3` 不符合新 ID 格式；接入时另保留一份带校验清单的基线版本供回滚，基线 ID 为 `20261114T031431Z-5c180e3ac7a43048a7e0bdb19299388df800b666-0-0`。
+
+部署使用 `production` 环境，仅允许 main 分支；没有额外人工审批。环境内保存 `SHIYE_SSH_KEY` secret，以及 `SHIYE_SSH_HOST`、`SHIYE_SSH_KNOWN_HOSTS` variables。密钥为本项目专用，与管理员 SSH 私钥无关；SSH 主机公钥已固定，服务器重装或换机时先核验再更新 variable。
+
+服务器通过专用 `shiye-deploy` 账号和 forced command 接收上传，无法开通用 shell、端口转发或运行上传的代码。root 管理的 `/usr/local/sbin/shiye-deploy` 仅接受 `publish <release-id>` 或 `rollback <release-id>`，对应源码在 `ops/shiye/`。流水线不会更新这个 root 脚本；修改部署协议后须由管理员审阅并安装到服务器。
+
+发布会拒绝压缩包中的链接、设备及路径穿越，核对每个文件的 SHA-256，再安装到 `/srv/www/shiye.app/releases/<release-id>`。Caddy 配置在一次 reload 中绑定本次产物目录和 `_headers` 安全策略，避免内容与 CSP hash 混用。只有源站及 Cloudflare 公网的页面、404、ZIP 校验和跳转都通过，才更新 `current`；验证或 reload 失败时恢复旧配置和目录。工作流和服务器文件锁避免并发切换。当前资源没有哈希文件名，因此 Caddy 为所有响应设置 `Cache-Control: no-cache`，让浏览器与 CDN 在复用前重新验证；首次迁移时清除旧 CDN 缓存。
+
+版本目录目前保留供回滚，不自动删除；管理员定期检查磁盘，在确认不再需要后清理旧目录，始终保留当前版本及可用回滚版本。没有修改过的旧静态资源不会引入新依赖，但多文件页面的在途请求仍可能跨越发布时间；后续可为资源增加内容哈希来进一步改进。
+
+工作流保留部署 tar 14 天。不要将私钥、仓库源码或扩展用户本地数据上传到网站目录。
+
+首次配置或换服务器时，由管理员将 `ops/shiye/` 文件放入受保护目录并运行 `install.sh`，再将专用公钥写入该账号的 `authorized_keys`，使用 `restrict,command="/usr/local/bin/shiye-deploy-entry"` 限制。该文件及 home/.ssh 由 root 管理，私钥仅写入 GitHub 的 production secret。
+
 ## 构建产物
 
 ```bash
