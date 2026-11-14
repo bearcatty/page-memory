@@ -14,6 +14,12 @@ const all=await files(root),htmlFiles=all.filter(p=>p.endsWith(".html"));
 const homepage=await readFile(resolve(root,"index.html"),"utf8");
 const base=homepage.match(/href="([^" ]*)assets\/site\.css"/)?.[1] || "/";
 for(const file of all.filter(path=>path.endsWith(".js"))) execFileSync(process.execPath,["--check",file]);
+for (const file of all.filter(path=>[".html", ".js", ".json", ".xml", ".txt"].includes(extname(path)))) {
+  const content=await readFile(file,"utf8");
+  assert.doesNotMatch(content,/bearcatty|github\.com|github\.io|cdn\.jsdelivr\.net\/gh\//i, `${file}: public repository information exposed`);
+  assert.doesNotMatch(content,/href=["'][^"']*(?:changelog|issues)/i, `${file}: removed public navigation exposed`);
+}
+assert.ok(!all.some(path=>path.startsWith(resolve(root,"changelog")+"/")),"Removed changelog is still published");
 let links=0;
 for(const file of htmlFiles) {
   const html=await readFile(file,"utf8");
