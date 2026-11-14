@@ -1,0 +1,12 @@
+import {execFileSync} from "node:child_process";
+import {dirname,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {rm,mkdir} from "node:fs/promises";
+const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
+execFileSync(process.execPath,[resolve(root,"scripts/build-site.mjs")],{stdio:"inherit"});
+execFileSync(process.execPath,[resolve(root,"scripts/check-site.mjs")],{stdio:"inherit"});
+const archive=resolve(root,"artifacts/shiye-website.zip");
+await mkdir(dirname(archive),{recursive:true});
+await rm(archive,{force:true});
+execFileSync("zip",["-qr",archive,"."],{cwd:resolve(root,"dist")});
+console.log(archive);

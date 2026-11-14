@@ -6,3 +6,5 @@ extension.zip
 npm-debug.log*
 .idea/
 .vscode/
+
+dist/

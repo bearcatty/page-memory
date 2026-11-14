@@ -1,12 +1,12 @@
-# Chrome Web Store 上架材料 · 0.3.0
+# Chrome Web Store 上架材料 · 0.3.1
 
 ## 基本信息
 
 - 名称：拾页 · 浏览记忆
 - 语言：简体中文
 - 分类：Productivity
-- 版本：0.3.0（以 manifest 为准）
-- 上传文件：`artifacts/page-memory-0.3.0.zip`
+- 版本：0.3.1（以 manifest 为准）
+- 上传文件：`artifacts/page-memory-0.3.1.zip`
 - 隐私政策：`https://bearcatty.github.io/page-memory/privacy.html`
 - 代码及反馈：`https://github.com/bearcatty/page-memory`
 

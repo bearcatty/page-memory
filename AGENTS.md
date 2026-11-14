@@ -7,7 +7,7 @@
 - Chrome MV3 扩展：把网页正文保存在**本机** IndexedDB，供搜索与回顾。
 - 仓库：https://github.com/bearcatty/page-memory
 - 本地路径常见为：`idea/chrome-memory/`（独立 git 仓库，不要提交到上层 `work/` 大仓库）
-- 当前版本以 `extension/manifest.json` 的 `version` 为准（现为 `0.3.0`）
+- 当前版本以 `extension/manifest.json` 的 `version` 为准（现为 `0.3.1`）
 
 ## 硬约束（合规 / 审核）
 
@@ -111,3 +111,12 @@ npm run package       # 产出 artifacts/page-memory-*.zip（勿把 zip 提交�
 - 页面文本搜索在 `search-worker.js` 执行，数据 revision 与查询序号必须防止旧结果覆盖；记录采用不可变替换以保持搜索缓存正确。
 - 正文摘录不能被营销 meta 覆盖。保留 hash 路由（#/、#!/），多标签 navigation 去重。
 - 发布包必须排除 `fixtures/*`；端到端测试不得用直接写数据库代替采集验收。
+
+## 官网架构
+
+- 根目录 index.html 是官网首页内容模板，网站完整HTML由 scripts/build-site.mjs生成；不是扩展管理页。
+- 官网源在 website/，输出 dist/；禁止部署整个源码仓库。
+- /app/ 当前是本机扩展入口指引，/demo/ 仅示例。官网不能宣称已同步或读取扩展私有IndexedDB。
+- 域名与真实商店链接集中在 website/config.json。网站修改后运行 build:site、check:site 与既有 npm test/check；不改扩展行为无需重复smoke。
+
+- 官网不公开 GitHub/Issues/仓库地址或更新记录；站内反馈留到二期账号系统。check:site 对公开产物执行仓库地址回归检查。

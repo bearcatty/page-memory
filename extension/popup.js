@@ -67,6 +67,6 @@ $("revoke").onclick = () => void perform(async () => {
   if (!result?.ok) throw new Error(result?.error || "无法关闭权限");
   await refresh(); message("自动记录已关闭，已有存档保留在本机");
 });
-$("privacy").href = "https://cdn.jsdelivr.net/gh/bearcatty/page-memory@main/privacy.html";
+$("privacy").href = "https://shiye.app/privacy/";
 chrome.runtime.onMessage.addListener((event) => { if (event.type === "PAGE_SAVED" && !busy) void refresh().catch(() => {}); });
 void perform(async () => { await refresh(); if (!hostGranted && !config.paused) await saveCurrent(); });
