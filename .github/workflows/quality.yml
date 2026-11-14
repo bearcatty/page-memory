@@ -1,13 +1,19 @@
-name: Extension quality
-on: [push, pull_request]
+name: Quality and website deployment
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   package:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
           cache: npm
@@ -15,13 +21,62 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run check
       - run: npm test
+      - run: python3 -m unittest discover -s ops/shiye -p 'test_*.py' -v
+      - run: bash -n scripts/deploy-site.sh ops/shiye/deploy-entry
       - run: npm run build:site
       - run: npm run check:site
-      - uses: actions/upload-artifact@v7
+      - run: node scripts/bundle-site.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: page-memory-extension
           path: artifacts/page-memory-*.zip
-      - uses: actions/upload-artifact@v7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: shiye-website
           path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: shiye-deployment
+          path: artifacts/shiye-deploy.tar
+          if-no-files-found: error
+          retention-days: 14
+  deploy:
+    needs: package
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://shiye.app
+    concurrency:
+      group: shiye-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: shiye-deployment
+          path: artifacts/
+      - name: Skip a superseded main commit
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$current" == "$GITHUB_SHA" ]]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'A newer main commit exists; skipping this deployment.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Publish, verify, and roll back on failure
+        if: steps.current.outputs.publish == 'true'
+        env:
+          SHIYE_SSH_HOST: ${{ vars.SHIYE_SSH_HOST }}
+          SHIYE_SSH_KNOWN_HOSTS: ${{ vars.SHIYE_SSH_KNOWN_HOSTS }}
+          SHIYE_SSH_KEY: ${{ secrets.SHIYE_SSH_KEY }}
+        run: bash scripts/deploy-site.sh publish

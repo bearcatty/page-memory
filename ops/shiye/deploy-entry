@@ -1,0 +1,3 @@
+#!/bin/sh
+# Installed root-owned; the SSH key can invoke only the constrained endpoint.
+exec sudo -n /usr/local/sbin/shiye-deploy "${SSH_ORIGINAL_COMMAND:-}"
