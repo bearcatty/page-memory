@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import {readFile,stat,readdir} from "node:fs/promises";
+import {dirname,resolve,join,extname} from "node:path";
+import {fileURLToPath} from "node:url";
+import {createHash} from "node:crypto";
+const root=resolve(dirname(fileURLToPath(import.meta.url)),"../dist");
+async function files(dir) {
+  const result=[];
+  for(const entry of await readdir(dir,{withFileTypes:true})){const path=join(dir,entry.name);result.push(...(entry.isDirectory()?await files(path):[path]));}
+  return result;
+}
+const all=await files(root),htmlFiles=all.filter(p=>p.endsWith(".html"));
+let links=0;
+for(const file of htmlFiles) {
+  const html=await readFile(file,"utf8");
+  assert.match(html,/<!doctype html>/i,`${file}: missing HTML document`);
+  assert.match(html,/<title>[^<]+<\/title>/,`${file}: missing title`);
+  for(const [,url] of html.matchAll(/\b(?:href|src)="([^"#]+)"/g)) {
+    if(/^(https?:|mailto:|data:)/.test(url)) continue;
+    const target=decodeURIComponent(url.split(/[?#]/)[0]);
+    if(!target) continue;
+    const path=target.startsWith("/")?resolve(root,`.${target}`):resolve(dirname(file),target);
+    const stats=await stat(path).catch(()=>null);
+    assert.ok(stats,`${file}: broken link ${url}`);
+    if(stats.isDirectory()) await stat(resolve(path,"index.html"));
+    links++;
+  }
+}
+for(const forbidden of ["package.json","node_modules",".git","background.js","capture.js","fixtures"]) {
+  assert.ok(!all.some(path=>path.slice(root.length+1).split("/").includes(forbidden)),`Private/development file leaked: ${forbidden}`);
+}
+const manifest=JSON.parse(await readFile(resolve(root,"../extension/manifest.json"),"utf8"));
+const archive=`page-memory-${manifest.version}.zip`;
+const hash=createHash("sha256").update(await readFile(resolve(root,"downloads",archive))).digest("hex");
+assert.match(await readFile(resolve(root,"downloads",`${archive}.sha256`),"utf8"),new RegExp(`^${hash}`));
+assert.match(await readFile(resolve(root,"index.html"),"utf8"),/不必再靠/);
+assert.doesNotMatch(await readFile(resolve(root,"index.html"),"utf8"),/http-equiv="refresh"/);
+assert.match(await readFile(resolve(root,"app/index.html"),"utf8"),/点击浏览器右上角/);
+console.log(`✓ ${htmlFiles.length} HTML documents, ${links} local links/assets, download checksum and public output boundary verified.`);

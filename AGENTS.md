@@ -111,3 +111,10 @@ npm run package       # 产出 artifacts/page-memory-*.zip（勿把 zip 提交�
 - 页面文本搜索在 `search-worker.js` 执行，数据 revision 与查询序号必须防止旧结果覆盖；记录采用不可变替换以保持搜索缓存正确。
 - 正文摘录不能被营销 meta 覆盖。保留 hash 路由（#/、#!/），多标签 navigation 去重。
 - 发布包必须排除 `fixtures/*`；端到端测试不得用直接写数据库代替采集验收。
+
+## 官网架构
+
+- 根目录 index.html 是官网首页内容模板，网站完整HTML由 scripts/build-site.mjs生成；不是扩展管理页。
+- 官网源在 website/，输出 dist/；禁止部署整个源码仓库。
+- /app/ 当前是本机扩展入口指引，/demo/ 仅示例。官网不能宣称已同步或读取扩展私有IndexedDB。
+- 域名与真实商店链接集中在 website/config.json。网站修改后运行 build:site、check:site 与既有 npm test/check；不改扩展行为无需重复smoke。

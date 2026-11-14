@@ -1,0 +1,62 @@
+import {readFile, writeFile, mkdir, cp, rm, access} from "node:fs/promises";
+import {dirname, resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {createHash} from "node:crypto";
+import {execFileSync} from "node:child_process";
+import {subpages} from "../website/pages.mjs";
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const output = resolve(root, "dist");
+const config = JSON.parse(await readFile(resolve(root, "website/config.json"), "utf8"));
+const {version} = JSON.parse(await readFile(resolve(root, "extension/manifest.json"), "utf8"));
+const base = process.env.SITE_BASE_PATH || "/";
+if (!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(base)) throw new Error("SITE_BASE_PATH must be / or /subpath/");
+const domain = new URL(config.domain);
+if (domain.protocol !== "https:") throw new Error("Production domain must use HTTPS");
+if (config.chromeStoreUrl && !/^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com)\//.test(config.chromeStoreUrl)) throw new Error("Invalid Chrome Store URL");
+execFileSync(process.execPath, [resolve(root, "scripts/package.mjs")], {stdio:"inherit"});
+const packageName = `page-memory-${version}.zip`;
+const archive = resolve(root, "artifacts", packageName);
+const checksum = createHash("sha256").update(await readFile(archive)).digest("hex");
+await rm(output, {force:true, recursive:true});
+await mkdir(output, {recursive:true});
+await cp(resolve(root, "website/assets"), resolve(output, "assets"), {recursive:true});
+await cp(resolve(root, "extension/icons/icon48.png"), resolve(output, "assets/favicon.png"));
+await mkdir(resolve(output,"downloads"), {recursive:true});
+await cp(archive,resolve(output,"downloads",packageName));
+await writeFile(resolve(output,"downloads",`${packageName}.sha256`), `${checksum}  ${packageName}\n`);
+const escape = (s) => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function header(route) {
+  const items = [["", "产品介绍", "/"], ["demo","功能演示","/demo/"],["download","下载","/download/"],["help","帮助","/help/"]];
+  return `<a class="skip-link" href="#main">跳到正文</a><header class="site-header"><div class="header-inner shell"><a class="brand" href="/" aria-label="拾页首页"><span class="brand-mark">拾</span><span class="brand-name">拾页<small>SHIYE · PAGE MEMORY</small></span></a><nav class="site-nav" aria-label="网站导航"><button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu" aria-expanded="false">菜单 ☰</button><ul id="site-menu" class="site-menu" popover="auto">${items.map(([id,label,path])=>`<li><a href="${path}"${id===route?' aria-current="page"':""}>${label}</a></li>`).join("")}</ul></nav><div class="header-actions"><a href="/app/">我的知识库</a><a class="button primary" href="/download/">开始使用 ↗</a></div></div></header>`;
+}
+const footer = `<footer class="site-footer"><div class="shell"><div class="footer-main"><div><a class="brand" href="/"><span class="brand-mark">拾</span><span class="brand-name">拾页<small>SHIYE · PAGE MEMORY</small></span></a><p>拾起读过的每一页，让灵感有处可寻。</p></div><div class="footer-links"><div><strong>产品</strong><a href="/download/">下载与安装</a><a href="/demo/">功能演示</a><a href="/app/">我的知识库</a></div><div><strong>支持</strong><a href="/help/">使用帮助</a><a href="/changelog/">更新记录</a><a href="${config.repository}/issues" target="_blank" rel="noopener noreferrer">反馈问题 ↗</a></div><div><strong>关于</strong><a href="/privacy/">隐私政策</a><a href="${config.repository}" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div></div></div><div class="footer-bottom"><span>© ${new Date().getFullYear()} 拾页 · SHIYE</span><span>本机记忆，由你掌控。</span></div></div></footer>`;
+function render({route="",title,description,content,noindex=false}) {
+  const canonical = `${config.domain}${route && route!=="404" ? `/${route}/` : "/"}`;
+  const structured = !route ? `<script type="application/ld+json">${JSON.stringify({"@context":"https://schema.org","@type":"SoftwareApplication",name:"拾页 · 浏览记忆",url:config.domain,applicationCategory:"ProductivityApplication",operatingSystem:"Chrome",description,softwareVersion:version})}</script>` : "";
+  const html = `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escape(title)} · 拾页 SHIYE</title><meta name="description" content="${escape(description)}"><link rel="canonical" href="${canonical}">${noindex?'<meta name="robots" content="noindex,follow">':""}<meta property="og:type" content="website"><meta property="og:locale" content="zh_CN"><meta property="og:site_name" content="拾页 SHIYE"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}"><meta property="og:url" content="${canonical}"><meta property="og:image" content="${config.domain}/assets/social-card.svg"><link rel="icon" href="/assets/favicon.png"><link rel="stylesheet" href="/assets/site.css"><script src="/assets/site.js" defer></script>${structured}</head><body>${header(route)}<main id="main">${content}</main>${footer}</body></html>`;
+  // Supports subpath staging (e.g. GitHub Pages) while the canonical production URL stays shiye.app.
+  return base === "/" ? html : html.replace(/\b(href|src)="\/(?!\/)/g, `$1="${base}`);
+}
+const pages = [{route:"",title:"读过的好内容，不必再靠记性",description:"授权一次，拾页自动留住浏览过的网页正文。按关键词与访问时间找回内容，回顾昨日阅读；本机保存，无需账号。",content:await readFile(resolve(root,"index.html"),"utf8")},...subpages({version,packageName,checksum,storeUrl:config.chromeStoreUrl})];
+const privacy = await readFile(resolve(root,"privacy.html"),"utf8");
+pages.push({route:"privacy",title:"隐私政策",description:"了解拾页如何在本机保存网页，如何授权、暂停、删除与导出数据。",content:`<article class="shell document-page">${privacy.match(/<main[^>]*>([\s\S]*?)<\/main>/)[1]}</article>`});
+for (const page of pages) {
+  const path = page.route === "404" ? resolve(output,"404.html") : resolve(output,page.route,"index.html");
+  await mkdir(dirname(path),{recursive:true});
+  await writeFile(path,render(page));
+}
+// Preserve previously published privacy links without exposing the source repository.
+await cp(resolve(output,"privacy/index.html"),resolve(output,"privacy.html"));
+const demoRoot = resolve(output,"demo/workspace");
+await mkdir(demoRoot,{recursive:true});
+for (const file of ["app.html","app.css","app.js","core.js","db.js","demo.js","search-worker.js"]) {
+  await access(resolve(root,"extension",file));
+  let content=await readFile(resolve(root,"extension",file),"utf8");
+  if (file==="app.html") content=content.replace('<head>','<head>\n<meta name="robots" content="noindex,nofollow">');
+  await writeFile(resolve(demoRoot,file),content);
+}
+await writeFile(resolve(output,"robots.txt"),`User-agent: *\nAllow: /\nDisallow: /app/\nDisallow: /demo/\nDisallow: /downloads/\nSitemap: ${config.domain}/sitemap.xml\n`);
+const locations = pages.filter(p=>!p.noindex).map(p=>`${config.domain}${p.route ? `/${p.route}/` : "/"}`);
+await writeFile(resolve(output,"sitemap.xml"),`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${locations.map(url=>`<url><loc>${url}</loc></url>`).join("")}</urlset>`);
+await writeFile(resolve(output,"_headers"),`/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-${createHash("sha256").update(JSON.stringify({"@context":"https://schema.org","@type":"SoftwareApplication",name:"拾页 · 浏览记忆",url:config.domain,applicationCategory:"ProductivityApplication",operatingSystem:"Chrome",description:pages[0].description,softwareVersion:version})).digest("base64")}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'\n`);
+console.log(`✓ ${pages.length} pages + sandbox-free sample demo + verified extension download built at ${output} (base ${base})`);
