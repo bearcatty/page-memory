@@ -45,7 +45,7 @@ const search = document.querySelector("#preview-search");
 const cards = [...document.querySelectorAll(".preview-card")];
 search?.addEventListener("input", () => {
   const query = search.value.trim().toLowerCase();
-  cards.forEach((card) => { card.hidden = query ? !card.dataset.search.includes(query) : false; });
+  cards.forEach((card) => { card.hidden = query ? !`${card.dataset.search} ${card.textContent}`.toLowerCase().includes(query) : false; });
   document.querySelector("#preview-empty").hidden = cards.some((card) => !card.hidden);
 });
 const illustrations = {
