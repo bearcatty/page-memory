@@ -1,5 +1,6 @@
 {
   "name": "拾页",
   "domain": "https://shiye.app",
-  "chromeStoreUrl": ""
+  "chromeStoreUrl": "",
+  "cloudflareWebAnalyticsToken": ""
 }
