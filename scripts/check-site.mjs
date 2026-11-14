@@ -3,6 +3,7 @@ import {readFile,stat,readdir} from "node:fs/promises";
 import {dirname,resolve,join,extname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
+import {execFileSync} from "node:child_process";
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"../dist");
 async function files(dir) {
   const result=[];
@@ -12,6 +13,7 @@ async function files(dir) {
 const all=await files(root),htmlFiles=all.filter(p=>p.endsWith(".html"));
 const homepage=await readFile(resolve(root,"index.html"),"utf8");
 const base=homepage.match(/href="([^" ]*)assets\/site\.css"/)?.[1] || "/";
+for(const file of all.filter(path=>path.endsWith(".js"))) execFileSync(process.execPath,["--check",file]);
 let links=0;
 for(const file of htmlFiles) {
   const html=await readFile(file,"utf8");
