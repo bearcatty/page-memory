@@ -73,3 +73,23 @@ SITE_BASE_PATH=/page-memory/ npm run build:site
 ## 官网对外信息
 
 官网不展示 GitHub、Issues、更新记录或仓库地址。二期站内反馈随账号系统交付，见网站架构文档。删除这些链接不改变源仓库本身的公开状态。
+
+## Hostinger + Cloudflare Web Analytics
+
+网站仍托管在 Hostinger，无需迁移 DNS。Cloudflare 登录后在 Web Analytics 添加 `shiye.app`，复制32位站点 token（不是账户 API Token）。将其填入 `website/config.json` 的 `cloudflareWebAnalyticsToken`，或在构建时提供环境变量 `CLOUDFLARE_WEB_ANALYTICS_TOKEN`。
+
+- token 为空：不启用统计，也不允许外部统计域名。
+- token 已配置：只对首页、下载、帮助、隐私页面插入统计加载器。
+- 加载器核对正式 HTTPS 主机名。localhost、其他预览域名、demo 工作区与扩展不发送统计。
+- 生成的官网隐私说明会随开关更新，插件原有本机隐私说明不被改成云端采集。
+- 生成的 `.htaccess` 将 CSP 同步提供给 Hostinger Apache/LiteSpeed；`_headers` 用于支持该格式的其他平台。
+
+```bash
+npm run package:site
+```
+
+Hostinger 的文件管理器中，先备份现有文件及 `.htaccess`，再上传 `artifacts/shiye-website.zip` 并解压到目标域名 `public_html`。如果已有 WordPress/路由规则，不要覆盖原 `.htaccess`；合并生成文件中的 Header 段。此项目是静态站点，没有需要保留的 CMS 重写规则时可使用生成的配置。
+
+发布后在浏览器 Network 检查 `beacon.min.js` 加载及 `cloudflareinsights.com/cdn-cgi/rum` 上报，再在 Cloudflare 面板核对站点数据。广告拦截器会影响统计，下载点击/成功安装等转化尚未由本次基础流量统计实现。
+
+Cloudflare 账户未登录或未取得真实站点 token 时，只能完成代码准备，不能宣称流量监控已生效。
