@@ -18,7 +18,7 @@ export function translateAuthored(text, locale = language) {
     if (translated === undefined && key.includes(' · ')) translated = key.split(' · ').map(part=>EN[part] ?? part).join(' · ');
     if (translated === undefined || /[\u3400-\u9fff]/.test(translated) && translated !== '简体中文') { missingTranslations.add(key); return raw; }
     return raw.replace(key, translated);
-  });
+  }).replaceAll('「','“').replaceAll('」','”');
 }
 export const uiText = text => translateAuthored(text);
 const knownEnglishMessages = new Map(Object.entries(EN).map(([source,english])=>[english,source]));

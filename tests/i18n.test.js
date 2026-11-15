@@ -8,8 +8,8 @@ test('Browser fallback and explicit language choices',()=>{
  assert.equal(resolveLanguage('en','zh-TW'),'en');assert.equal(resolveLanguage('zh-CN','fr'),'zh-CN');
 });
 test('Only authored fragments are translated; private interpolation is untouched',async()=>{
- await setLanguage('en');const privateTitle='私人标题 保存当前页';
- assert.equal(uiHtml`搜索「${privateTitle}」`,'Search “'+privateTitle+'」');
+ await setLanguage('en');const privateTitle='私人「标题」 保存当前页';
+ assert.equal(uiHtml`搜索「${privateTitle}」`,'Search “'+privateTitle+'”');
  assert.equal(translateAuthored('保存当前页','zh-CN'),'保存当前页');
  assert.equal(translateAuthored('保存当前页','en'),'Save this page');
 });
