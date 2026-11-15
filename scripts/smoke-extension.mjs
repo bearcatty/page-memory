@@ -230,17 +230,30 @@ try {
     assert.equal(await app.$eval("#from-date", (input) => input.value), "");
     assert.equal(await app.$eval("#to-date", (input) => input.value), "");
     await app.locator('.card[data-id] [data-action="archive"]').click();
-    await app.click("#reset-results");
+    // The click only dispatches an async IDB mutation. While it is pending,
+    // the archive card is still rendered and #empty (with reset) stays hidden.
+    // Wait for the resulting empty archive, not just for the click to return.
+    const beforeReset = await app.evaluate(() => ({
+      view: location.hash,
+      emptyHidden: document.querySelector("#empty").hidden,
+      cardCount: document.querySelectorAll("#cards .card").length,
+    }));
+    await app.waitForFunction(() => location.hash === "#archive" &&
+      !document.querySelector("#empty").hidden &&
+      !document.querySelector("#reset-results").hidden &&
+      document.querySelectorAll("#cards .card").length === 0,
+    {polling: 100});
+    await app.locator("#reset-results").click();
     await app.waitForFunction(() => document.querySelector("#cards .card") && location.hash === "#all");
     const topic = await app.$(".card [data-topic]");
     if (!topic) throw new Error("Fixture should provide a topic for filter recovery");
     await app.locator(".card [data-topic]").click();
     await app.$eval("#search", (input) => { input.value = "unmatchable-zeroflower"; input.dispatchEvent(new Event("input", {bubbles: true})); });
     await app.waitForFunction(() => !document.querySelector("#empty").hidden);
-    await app.click("#reset-results");
+    await app.locator("#reset-results").click();
     await app.waitForFunction(() => document.querySelectorAll("#cards .card").length >= 3);
     assert.match(await app.$eval("#result-label", (node) => node.textContent), /你的阅读记录/);
-    return {clearsQueryDatesTopic: true, archiveReachable: true};
+    return {clearsQueryDatesTopic: true, archiveReachable: true, beforeReset, waitedForEmptyArchive: true, inputMethod: "Puppeteer pointer click via visible locator"};
   });
   await check("重复导航合并一条文章、保留两次访问", async () => {
     await activateTab(article); await article.reload({waitUntil: "domcontentloaded"});
