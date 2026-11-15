@@ -1,4 +1,4 @@
-import {uiText, uiHtml, initLanguage, localizeInitialDocument, formatLocalDate, currentLanguage} from "./i18n.js";
+import {uiText, uiHtml, localizeMessage, initLanguage, localizeInitialDocument, formatLocalDate, currentLanguage} from "./i18n.js";
 import {DEFAULT_SETTINGS, localDateKey, visitedOn, canonicalUrl, isExcluded} from "./core.js";
 import {allPages} from "./db.js";
 await initLanguage();
@@ -31,13 +31,14 @@ async function refresh() {
       ? uiHtml`当前网页已留住 · ${saved.captureStatus === "article" ? uiText("正文存档") : uiText("仅链接或短内容")}`
       : hostGranted ? uiText("尚未保存，前台停留片刻；也可立即保存") : uiText("点击保存当前页，或开启自动记录");
   } catch { text = uiText("此页面无法采集，请打开普通网页"); }
+  $("privacy").href = currentLanguage() === "en" ? "https://shiye.app/en/privacy/" : "https://shiye.app/privacy/";
   message(config.paused ? uiText("已停止保存，点击继续可恢复") : text);
 }
 async function perform(action) {
   if (busy) return;
   busy = true;
   document.querySelectorAll("button").forEach((button) => { button.disabled = true; });
-  try { await action(); } catch (error) { message(uiHtml`操作失败：${error.message}`); }
+  try { await action(); } catch (error) { message(uiHtml`操作失败：${localizeMessage(error.message)}`); }
   finally { busy = false; document.querySelectorAll("button").forEach((button) => { button.disabled = false; }); }
 }
 async function saveCurrent() {
@@ -71,6 +72,6 @@ $("revoke").onclick = () => void perform(async () => {
   if (!result?.ok) throw new Error(result?.error || uiText("无法关闭权限"));
   await refresh(); message(uiText("自动记录已关闭，已有存档保留在本机"));
 });
-$("privacy").href = currentLanguage() === "en" ? "https://shiye.app/en/privacy/" : "https://shiye.app/privacy/";
+document.addEventListener("shiye-language-change", () => { void refresh().catch(error=>message(localizeMessage(error.message))); });
 chrome.runtime.onMessage.addListener((event) => { if (event.type === "PAGE_SAVED" && !busy) void refresh().catch(() => {}); });
 void perform(async () => { await refresh(); if (!hostGranted && !config.paused) await saveCurrent(); });

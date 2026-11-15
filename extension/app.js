@@ -65,11 +65,11 @@ function toast(message) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4500);
 }
 async function guarded(action) {
-  try { await action(); } catch (error) { console.error(error); toast(uiHtml`操作失败：${error.message}`); }
+  try { await action(); } catch (error) { console.error(error); toast(uiHtml`操作失败：${localizeMessage(error.message)}`); }
 }
 async function requestMessage(message) {
   const response = await chrome.runtime.sendMessage(message);
-  if (!response?.ok) throw new Error(response?.error || uiText("扩展后台未响应，请重新加载扩展后重试"));
+  if (!response?.ok) throw new Error(localizeMessage(response?.error) || uiText("扩展后台未响应，请重新加载扩展后重试"));
   return response;
 }
 function updateModeUI() {
@@ -554,7 +554,7 @@ function requestBetaOrigin() {
 }
 async function renderBeta(restoreDraft = false) {
   const status = await requestMessage({type: "BETA_STATUS"});
-  $("beta-service-status").textContent = status.configured ? uiHtml`反馈服务：${status.origin}。统计${status.consent ? uiText("已同意") : uiText("未同意")}，待发 ${status.queued} 项。${status.error}` : uiText("当前候选尚未配置反馈服务，不会向生产地址试写；可使用邮件反馈。");
+  $("beta-service-status").textContent = status.configured ? uiHtml`反馈服务：${status.origin}。统计${status.consent ? uiText("已同意") : uiText("未同意")}，待发 ${status.queued} 项。${localizeMessage(status.error)}` : uiText("当前候选尚未配置反馈服务，不会向生产地址试写；可使用邮件反馈。");
   $("beta-enable").hidden = status.consent;
   $("beta-disable").hidden = !status.consent;
   $("beta-enable").disabled = !status.configured;

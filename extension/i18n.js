@@ -37,18 +37,33 @@ export async function setLanguage(value) {
   preference = value; language = resolveLanguage(value);
   if (extensionContext) await chrome.storage.local.set({[LANGUAGE_KEY]:value});
   else try { localStorage.setItem(LANGUAGE_KEY,value); } catch {}
-  preference = value; language = resolveLanguage(value);
   return language;
 }
+let initialTemplate;
+function repaintPopupTemplate() {
+  const template=initialTemplate;if(!template)return;
+  template.root.documentElement.lang=language;
+  for(const [node,text] of template.text)if(node.isConnected)node.nodeValue=translateAuthored(text);
+  for(const [node,attr,text] of template.attributes)if(node.isConnected)node.setAttribute(attr,translateAuthored(text));
+  template.root.title=translateAuthored(template.title);
+  const selector=template.root.querySelector('[data-language-select]');if(selector)selector.value=preference;
+}
+function applyLanguageChange() {
+  if (extensionContext) {
+    if (document.getElementById('current-status')) { repaintPopupTemplate();document.dispatchEvent(new Event('shiye-language-change')); }
+    else location.reload();
+  } else {
+    const path=location.pathname.replace(/^\/en(?=\/)/,'');location.href=(language==='en'?'/en':'')+path+location.search+location.hash;
+  }
+}
 export function localizeInitialDocument(root = document) {
-  root.documentElement.lang = language;
-  // Initial product template only, called before loading/rendering private data.
-  const walker = root.createTreeWalker(root.body, NodeFilter.SHOW_TEXT);
-  for (let node; (node = walker.nextNode());) if (!['SCRIPT','STYLE','CODE'].includes(node.parentElement?.tagName)) node.nodeValue = translateAuthored(node.nodeValue);
-  for (const node of root.querySelectorAll('[title],[placeholder],[aria-label],[alt]')) for (const attr of ['title','placeholder','aria-label','alt']) if (node.hasAttribute(attr)) node.setAttribute(attr,translateAuthored(node.getAttribute(attr)));
-  root.title = translateAuthored(root.title);
-  const selector = root.querySelector('[data-language-select]');
-  if (selector) { selector.value = preference; selector.addEventListener('change', async () => { await setLanguage(selector.value); if (extensionContext) location.reload(); else { const path=location.pathname.replace(/^\/en(?=\/)/,''); location.href=(language==='en'?'/en':'')+path+location.search+location.hash; } }); }
+  // Snapshot authored nodes once, before any private records are rendered.
+  const text=[],attributes=[],walker=root.createTreeWalker(root.body,NodeFilter.SHOW_TEXT);
+  for(let node;(node=walker.nextNode());)if(!['SCRIPT','STYLE','CODE'].includes(node.parentElement?.tagName))text.push([node,node.nodeValue]);
+  for(const node of root.querySelectorAll('[title],[placeholder],[aria-label],[alt]'))for(const attr of ['title','placeholder','aria-label','alt'])if(node.hasAttribute(attr))attributes.push([node,attr,node.getAttribute(attr)]);
+  initialTemplate={root,text,attributes,title:root.title};repaintPopupTemplate();
+  const selector=root.querySelector('[data-language-select]');
+  if(selector)selector.addEventListener('change',async()=>{await setLanguage(selector.value);applyLanguageChange();});
 }
 export function formatLocalDate(time, full = false) {
   if (!Number.isFinite(time) || Math.abs(time) >= 8640000000000000) return uiText('时间未知');
@@ -56,5 +71,13 @@ export function formatLocalDate(time, full = false) {
 }
 if (extensionContext) {
   void initLanguage();
-  chrome.storage?.onChanged?.addListener((changes, area) => { if (area === 'local' && changes[LANGUAGE_KEY]) { const next=changes[LANGUAGE_KEY].newValue || 'auto';const changed=next!==preference;preference=next;language=resolveLanguage(preference);if(changed && globalThis.document && document.documentElement.lang!==language) location.reload(); } });
+  chrome.storage?.onChanged?.addListener((changes, area) => {
+    if(area!=='local' || !changes[LANGUAGE_KEY])return;
+    const next=changes[LANGUAGE_KEY].newValue || 'auto',changed=next!==preference;preference=next;
+    // Do not reload another library tab or disturb its unsent inputs. It adopts
+    // the saved preference on reopen; workers and open popups can update safely.
+    if(globalThis.document && !document.getElementById('current-status'))return;
+    language=resolveLanguage(preference);
+    if(changed && globalThis.document && document.documentElement.lang!==language)applyLanguageChange();
+  });
 }
