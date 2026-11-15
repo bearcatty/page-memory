@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 artifacts/
 *.zip
 .DS_Store
@@ -18,3 +18,5 @@ __pycache__/
 
 operators.json
 instance.key
+
+dist-pb1/

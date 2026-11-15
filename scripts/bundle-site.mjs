@@ -1,8 +1,10 @@
+import {buildProfile} from "./build-profile.mjs";
 import {readdir, readFile, writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {resolve, relative} from 'node:path';
-const root = resolve('dist');
+const profile = buildProfile();
+const root = resolve(profile.output);
 const manifest = {};
 async function walk(dir) {
   for (const entry of await readdir(dir, {withFileTypes: true})) {
@@ -16,5 +18,5 @@ async function walk(dir) {
 }
 await walk(root);
 await writeFile(resolve(root, 'deploy-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-execFileSync('tar', ['-C', root, '-cf', 'artifacts/shiye-deploy.tar', '.'], {stdio: 'inherit'});
+execFileSync('tar', ['-C', root, '-cf', `artifacts/shiye-deploy${profile.suffix}.tar`, '.'], {stdio: 'inherit'});
 console.log(`Bundled ${Object.keys(manifest).length} site files with SHA-256 manifest`);

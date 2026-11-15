@@ -11,13 +11,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 from .store import Store, Rejected
 from . import ops
+from .proxy import Attribution, load_token
 
 MAX_BODY = 16384
 
 
 class LimitedServer(ThreadingHTTPServer):
     daemon_threads = True
-    def __init__(self, address, store, site=None, origins=(), credentials=None, progress_file=None):
+    def __init__(self, address, store, site=None, origins=(), credentials=None, progress_file=None, proxy_token_file=None):
         self.store, self.site = store, Path(site).resolve() if site else None
         if self.site and store.directory.is_relative_to(self.site):
             raise ValueError('Private data must be outside the static site')
@@ -25,6 +26,9 @@ class LimitedServer(ThreadingHTTPServer):
             raise ValueError('Credentials must be outside the static site')
         if progress_file and self.site and Path(progress_file).resolve().is_relative_to(self.site):
             raise ValueError('Progress snapshot must be outside the static site')
+        if proxy_token_file and self.site and Path(proxy_token_file).resolve().is_relative_to(self.site):
+            raise ValueError("Proxy token must be outside the static site")
+        self.attribution = Attribution(load_token(proxy_token_file) if proxy_token_file else None)
         self.progress_file = progress_file
         self.operators = ops.Operators(credentials) if credentials else None
         self.origins = {f'http://127.0.0.1:{address[1]}', f'http://localhost:{address[1]}', *origins}
@@ -50,7 +54,7 @@ class LimitedServer(ThreadingHTTPServer):
         now = time.monotonic(); limit = 5 if route.endswith('/feedback') or route == 'ops-login' else 30
         with self.rate_lock:
             while self.total and self.total[0] <= now - 60: self.total.popleft()
-            key = (peer, route); entries = self.rates.pop(key, deque())
+            key = (self.attribution.bucket(peer), route); entries = self.rates.pop(key, deque())
             while entries and entries[0] <= now - 60: entries.popleft()
             self.rates[key] = entries
             while len(self.rates) > 2048: self.rates.popitem(last=False)
@@ -85,9 +89,16 @@ class Handler(BaseHTTPRequestHandler):
     def valid_host(self):
         return self.headers.get('Host') in {f'127.0.0.1:{self.server.server_port}', f'localhost:{self.server.server_port}'}
 
+    def proxy_client(self):
+        try: return self.server.attribution.client(self.client_address[0], self.headers)
+        except ValueError:
+            self.error("proxy_denied", 403)
+            return None
+
     def do_OPTIONS(self):
         if not self.valid_host(): return self.error('host_denied', 403)
         if self.headers.get('Origin') not in self.server.origins: return self.error('origin_denied', 403)
+        if self.proxy_client() is None: return
         self.respond(200, {'ok': True}, {'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600'})
 
     def do_POST(self):
@@ -99,7 +110,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in routes: return self.error('not_found', 404)
         origin = self.headers.get('Origin')
         if origin is not None and origin not in self.server.origins: return self.error('origin_denied', 403)
-        if not self.server.allow(self.client_address[0], self.path): return self.error('rate_limited', 429)
+        peer = self.proxy_client()
+        if peer is None: return
+        if not self.server.allow(peer, self.path): return self.error('rate_limited', 429)
         if self.headers.get('Transfer-Encoding') or self.headers.get('Content-Type', '').split(';')[0].lower() != 'application/json': return self.error('json_required', 415)
         try:
             length = int(self.headers.get('Content-Length', '0'))
@@ -143,11 +156,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(); parser.add_argument('--data-dir', required=True); parser.add_argument('--site-dir'); parser.add_argument('--port', type=int, default=8787); parser.add_argument('--origin', action='append', default=[]); parser.add_argument('--credentials'); parser.add_argument('--progress-file')
+    parser = argparse.ArgumentParser(); parser.add_argument('--data-dir', required=True); parser.add_argument('--site-dir'); parser.add_argument('--port', type=int, default=8787); parser.add_argument('--origin', action='append', default=[]); parser.add_argument('--credentials'); parser.add_argument('--progress-file'); parser.add_argument('--proxy-token-file')
     args = parser.parse_args()
     if args.site_dir and Path(args.data_dir).resolve().is_relative_to(Path(args.site_dir).resolve()):
         parser.error('Private data must be outside the static site')
-    with LimitedServer(('127.0.0.1', args.port), Store(args.data_dir), args.site_dir, args.origin, args.credentials, args.progress_file) as server:
+    with LimitedServer(('127.0.0.1', args.port), Store(args.data_dir), args.site_dir, args.origin, args.credentials, args.progress_file, args.proxy_token_file) as server:
         print(f'Local candidate on 127.0.0.1:{server.server_port}; production not enabled', flush=True)
         server.serve_forever()
 

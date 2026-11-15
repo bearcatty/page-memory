@@ -1,10 +1,11 @@
+import {buildProfile} from "./build-profile.mjs";
 import assert from "node:assert/strict";
 import {readFile,stat,readdir} from "node:fs/promises";
 import {dirname,resolve,join,extname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
-const root=resolve(dirname(fileURLToPath(import.meta.url)),"../dist");
+const root=resolve(dirname(fileURLToPath(import.meta.url)),`../${buildProfile().output}`);
 async function files(dir) {
   const result=[];
   for(const entry of await readdir(dir,{withFileTypes:true})){const path=join(dir,entry.name);result.push(...(entry.isDirectory()?await files(path):[path]));}
@@ -17,7 +18,7 @@ for(const file of all.filter(path=>path.endsWith(".js"))) execFileSync(process.e
 for (const file of all.filter(path=>[".html", ".js", ".json", ".xml", ".txt"].includes(extname(path)))) {
   const content=await readFile(file,"utf8");
   // The explicitly requested feedback mailbox is public; repository identity remains forbidden.
-  const publicContent = content.replaceAll("bearcatty@gmail.com", "feedback-mailbox");
+  const publicContent = content;
   assert.doesNotMatch(publicContent,/bearcatty|github\.com|github\.io|cdn\.jsdelivr\.net\/gh\//i, `${file}: public repository information exposed`);
   assert.doesNotMatch(content,/href=["'][^"']*(?:changelog|issues)/i, `${file}: removed public navigation exposed`);
 }
@@ -44,13 +45,13 @@ for(const forbidden of ["package.json","node_modules",".git","background.js","ca
   assert.ok(!all.some(path=>path.slice(root.length+1).split("/").includes(forbidden)),`Private/development file leaked: ${forbidden}`);
 }
 const manifest=JSON.parse(await readFile(resolve(root,"../extension/manifest.json"),"utf8"));
-const archive=`page-memory-${manifest.version}.zip`;
+const archive=`page-memory-${manifest.version}${buildProfile().suffix}.zip`;
 const hash=createHash("sha256").update(await readFile(resolve(root,"downloads",archive))).digest("hex");
 assert.match(await readFile(resolve(root,"downloads",`${archive}.sha256`),"utf8"),new RegExp(`^${hash}`));
 assert.match(await readFile(resolve(root,"index.html"),"utf8"),/不必再靠/);
 assert.doesNotMatch(await readFile(resolve(root,"index.html"),"utf8"),/http-equiv="refresh"/);
 assert.match(await readFile(resolve(root,"app/index.html"),"utf8"),/点击浏览器右上角/);
-assert.match(homepage, /href="mailto:bearcatty@gmail\.com\?subject=/, "Missing feedback email entry");
+assert.match(homepage, /href="mailto:hello@shiye\.app\?subject=/, "Missing feedback email entry");
 const help = await readFile(resolve(root,"help/index.html"),"utf8");
 assert.match(help, /id="feedback"/);
 assert.match(help, /确认内容后发送/);
@@ -68,3 +69,25 @@ for(const route of ["app/index.html","demo/index.html","demo/workspace/app.html"
   assert.doesNotMatch(await readFile(resolve(root,route),"utf8"),/assets\/analytics\.js|data-cf-beacon|data-token=/);
 }
 console.log(`✓ ${htmlFiles.length} HTML documents, ${links} local links/assets, download checksum and public output boundary verified.`);
+
+// Verify the downloaded ZIP itself, not just the page's configured link.
+const descriptor=JSON.parse(await readFile(resolve(root,'downloads',`${archive}.json`),'utf8'));
+const downloaded=resolve(root,'downloads',archive);
+assert.equal(descriptor.sha256,createHash('sha256').update(await readFile(downloaded)).digest('hex'));
+const zipManifest=JSON.parse(execFileSync('unzip',['-p',downloaded,'manifest.json'],{encoding:'utf8'}));
+const zipConfig=execFileSync('unzip',['-p',downloaded,'beta-config.js'],{encoding:'utf8'});
+assert.ok(!zipManifest.host_permissions?.length && !zipManifest.content_scripts?.length);
+assert.equal(descriptor.statisticsDefault,false);
+assert.equal(descriptor.profile,buildProfile().name);
+if(buildProfile().enabled){
+ assert.equal(zipManifest.key,buildProfile().key);
+ assert.equal(descriptor.extensionId,buildProfile().extensionId);
+ assert.equal(descriptor.extensionApiBase,'https://shiye.app');
+ assert.equal(descriptor.websiteApiBase,'/api/v1');
+ assert.match(zipConfig,/BETA_API_BASE = "https:\/\/shiye\.app"/);
+ assert.match(await readFile(resolve(root,'feedback/index.html'),'utf8'),/data-api-base="\/api\/v1"/);
+}else{
+ assert.equal(descriptor.extensionApiBase,'');
+ assert.match(zipConfig,/BETA_API_BASE = ""/);
+}
+console.log(`✓ ${descriptor.profile} downloaded package identity/config matches descriptor`);

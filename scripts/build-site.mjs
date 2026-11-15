@@ -1,3 +1,4 @@
+import {buildProfile} from "./build-profile.mjs";
 import {readFile, writeFile, mkdir, cp, rm, access} from "node:fs/promises";
 import {dirname, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -7,18 +8,20 @@ import {betaApiBase, feedbackPage, downloadConsent} from "../website/beta.mjs";
 import {subpages} from "../website/pages.mjs";
 import {analyticsSettings, analyticsAllowedRoute} from "../website/analytics.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const output = resolve(root, "dist");
+const profile = buildProfile();
+const output = resolve(root, profile.output);
+if (profile.enabled && process.env.BETA_API_BASE && process.env.BETA_API_BASE !== profile.websiteApiBase) throw new Error("Public PB1 website requires /api/v1");
 const config = JSON.parse(await readFile(resolve(root, "website/config.json"), "utf8"));
 const analytics = analyticsSettings(config, process.env.CLOUDFLARE_WEB_ANALYTICS_TOKEN);
 const {version} = JSON.parse(await readFile(resolve(root, "extension/manifest.json"), "utf8"));
-const betaBase = betaApiBase(process.env.BETA_API_BASE);
+const betaBase = betaApiBase(profile.enabled ? profile.websiteApiBase : process.env.BETA_API_BASE);
 const base = process.env.SITE_BASE_PATH || "/";
 if (!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(base)) throw new Error("SITE_BASE_PATH must be / or /subpath/");
 const domain = new URL(config.domain);
 if (domain.protocol !== "https:") throw new Error("Production domain must use HTTPS");
 if (config.chromeStoreUrl && !/^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com)\//.test(config.chromeStoreUrl)) throw new Error("Invalid Chrome Store URL");
 execFileSync(process.execPath, [resolve(root, "scripts/package.mjs")], {stdio:"inherit"});
-const packageName = `page-memory-${version}.zip`;
+const packageName = `page-memory-${version}${profile.suffix}.zip`;
 const archive = resolve(root, "artifacts", packageName);
 const checksum = createHash("sha256").update(await readFile(archive)).digest("hex");
 await rm(output, {force:true, recursive:true});
@@ -27,8 +30,9 @@ await cp(resolve(root, "website/assets"), resolve(output, "assets"), {recursive:
 await cp(resolve(root, "extension/icons/icon48.png"), resolve(output, "assets/favicon.png"));
 await mkdir(resolve(output,"downloads"), {recursive:true});
 await cp(archive,resolve(output,"downloads",packageName));
+await cp(`${archive}.json`,resolve(output,"downloads",`${packageName}.json`));
 await writeFile(resolve(output,"downloads",`${packageName}.sha256`), `${checksum}  ${packageName}\n`);
-const feedbackUrl = `mailto:bearcatty@gmail.com?subject=${encodeURIComponent("拾页用户反馈")}`;
+const feedbackUrl = `mailto:hello@shiye.app?subject=${encodeURIComponent("拾页用户反馈")}`;
 const escape = (s) => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function header(route) {
   const items = [["", "产品介绍", "/"], ["demo","功能演示","/demo/"],["download","下载","/download/"],["help","帮助","/help/"],["feedback","用户反馈","/feedback/"]];
@@ -45,6 +49,10 @@ function render({route="",title,description,content,noindex=false}) {
   return base === "/" ? html : html.replace(/\b(href|src)="\/(?!\/)/g, `$1="${base}`);
 }
 const pages = [{route:"",title:"读过的好内容，不必再靠记性",description:"授权一次，拾页自动留住浏览过的网页正文。按关键词与访问时间找回内容，回顾昨日阅读；本机保存，无需账号。",content:await readFile(resolve(root,"index.html"),"utf8")},...subpages({version,packageName,checksum,storeUrl:config.chromeStoreUrl,feedbackUrl})];
+if (profile.enabled) {
+  const migration = '<aside class="shell document-page"><h2>已有本机记录？请先备份</h2><p>此公开体验包使用固定安装身份。旧版用户请先在原插件导出 JSON 备份，再安装并导入此包；确认记录完整前请保留原插件。设置与权限需要重新选择。不同浏览器资料之间仍各自保存，不会自动同步。</p></aside>';
+  for (const route of ['download','help']) pages.find(page => page.route === route).content += migration;
+}
 pages.push(feedbackPage(betaBase));
 pages.find(page => page.route === "download").content += downloadConsent;
 let privacy = await readFile(resolve(root,"privacy.html"),"utf8");
