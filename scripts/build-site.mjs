@@ -21,10 +21,12 @@ if (!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(base)) throw new Error("SITE_BASE_PATH mus
 const domain = new URL(config.domain);
 if (domain.protocol !== "https:") throw new Error("Production domain must use HTTPS");
 if (config.chromeStoreUrl && !/^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com)\//.test(config.chromeStoreUrl)) throw new Error("Invalid Chrome Store URL");
-execFileSync(process.execPath, [resolve(root, "scripts/package.mjs")], {stdio:"inherit"});
 const packageName = `page-memory-${version}${profile.suffix}.zip`;
 const archive = resolve(root, "artifacts", packageName);
+// Static-only releases may reuse an already reviewed ZIP pinned by its exact hash.
+if (!process.env.SHIYE_REUSE_PACKAGE_SHA256) execFileSync(process.execPath, [resolve(root, "scripts/package.mjs")], {stdio:"inherit"});
 const checksum = createHash("sha256").update(await readFile(archive)).digest("hex");
+if (process.env.SHIYE_REUSE_PACKAGE_SHA256 && checksum !== process.env.SHIYE_REUSE_PACKAGE_SHA256) throw new Error("Existing extension ZIP hash does not match the release lock");
 await rm(output, {force:true, recursive:true});
 await mkdir(output, {recursive:true});
 await cp(resolve(root, "website/assets"), resolve(output, "assets"), {recursive:true});
