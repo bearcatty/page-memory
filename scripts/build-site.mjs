@@ -42,6 +42,7 @@ function header(route) {
 const footer = `<footer class="site-footer"><div class="shell"><div class="footer-main"><div><a class="brand" href="/"><span class="brand-mark">拾</span><span class="brand-name">拾页<small>SHIYE · PAGE MEMORY</small></span></a><p>拾起读过的每一页，让灵感有处可寻。</p></div><div class="footer-links"><div><strong>产品</strong><a href="/download/">下载与安装</a><a href="/demo/">功能演示</a><a href="/app/">我的知识库</a></div><div><strong>支持</strong><a href="/help/">使用帮助</a><a href="/feedback/">反馈表单 ↗</a><a href="${feedbackUrl}">邮件反馈 ↗</a></div><div><strong>关于</strong><a href="/privacy/">隐私政策</a></div></div></div><div class="footer-bottom"><span>© ${new Date().getFullYear()} 拾页 · SHIYE</span><span>本机记忆，由你掌控。</span></div></div></footer>`;
 function render({route="",title,description,content,noindex=false,language="zh-CN"}) {
   const canonical = `${config.domain}${language === "en" ? "/en" : ""}${route && route!=="404" ? `/${route}/` : "/"}`;
+  const xDefault = route === "404" ? "" : `<link rel="alternate" hreflang="x-default" href="${config.domain}/en/${route ? route+"/" : ""}">`;
   const structured = !route ? `<script type="application/ld+json">${JSON.stringify({"@context":"https://schema.org","@type":"SoftwareApplication",name:"拾页 · 浏览记忆",url:config.domain,applicationCategory:"ProductivityApplication",operatingSystem:"Chrome",description,softwareVersion:version})}</script>` : "";
   const measurement = analytics.enabled && analyticsAllowedRoute(route)
     ? `<script src="/assets/analytics.js" defer data-token="${analytics.token}" data-hostname="${escape(analytics.hostname)}"></script>` : "";
@@ -50,7 +51,7 @@ function render({route="",title,description,content,noindex=false,language="zh-C
   let localized = language === "en" ? translateAuthored(html,"en").replace('<html lang="zh-CN">','<html lang="en">').replaceAll(encodeURIComponent("拾页用户反馈"),encodeURIComponent("Shiye feedback")) : html;
   if (language === "en") localized = localized.replace(/\b(href|src)="\/(?!\/)([^"#]*)/g, (all,attr,path) => /^(?:assets|downloads|api)\//.test(path) ? all : `${attr}="/en/${path}`);
   localized = localized.replace('rel="canonical"', 'hreflang="'+language+'" rel="canonical"');
-  localized = localized.replace('</head>', `<link rel="alternate" hreflang="zh-CN" href="${config.domain}/${route && route!=="404" ? route+"/" : ""}"><link rel="alternate" hreflang="en" href="${config.domain}/en/${route && route!=="404" ? route+"/" : ""}"></head>`);
+  localized = localized.replace('</head>', `<link rel="alternate" hreflang="zh-CN" href="${config.domain}/${route && route!=="404" ? route+"/" : ""}"><link rel="alternate" hreflang="en" href="${config.domain}/en/${route && route!=="404" ? route+"/" : ""}">${xDefault}</head>`);
   localized = base === "/" ? localized : localized.replace(/\b(href|src)="\/(?!\/)/g, `$1="${base}`);
   return localized.replaceAll('@@LANG_ZH@@',`${base}${route && route!=="404" ? route+"/" : ""}`).replaceAll('@@LANG_EN@@',`${base}en/${route && route!=="404" ? route+"/" : ""}`);
 }
