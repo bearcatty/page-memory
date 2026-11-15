@@ -2,7 +2,7 @@
 
 授权一次，浏览即保存。日后按正文、关键词与访问时间找回看过的网页。
 
-Chrome Manifest V3 扩展，当前版本 **0.3.1**。正文、摘要与索引留在本机；无需账号或 API Key。
+Chrome Manifest V3 扩展，当前版本 **0.3.2**。正文、摘要与索引留在本机；无需账号或 API Key。
 
 ## 安装与第一条记忆
 
@@ -43,7 +43,7 @@ npm run package
 - `preview`：`http://127.0.0.1:4173`，演示管理页；示例不会写入真实知识库。
 - `smoke`：真实 Chrome、隔离临时用户配置，验证正文提取→后台→数据库→管理页及权限边界。不会修改日常 Chrome 用户配置。
 - `benchmark`：2,000 条合成记录的冷/暖检索基准，仅测核心计算，不等于真实用户响应时间。
-- 发布包：`artifacts/page-memory-0.3.1.zip`。不含测试 fixture 或开发依赖。
+- 发布包：`artifacts/page-memory-0.3.2.zip`。不含测试 fixture 或开发依赖。
 
 ## 已知边界
 

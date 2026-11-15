@@ -107,6 +107,8 @@ try {
   article.on("pageerror", (error) => errors.push(error.message));
   await check("正式配置默认没有全站权限，网页不会自动采集", async () => {
     assert.ok(!manifest.host_permissions?.length && !manifest.content_scripts?.length);
+    assert.equal(await app.$eval("#retrieval-guide", (node) => node.hidden), false);
+    assert.equal(await app.$$eval("#retrieval-guide li", (nodes) => nodes.length), 4);
     assert.equal(await app.evaluate((origins) => chrome.permissions.contains({origins}), HOST_ORIGINS), false);
     await article.goto(`${origin}/default`, {waitUntil: "domcontentloaded"});
     await quietNoRecord(`${origin}/default`);
@@ -136,6 +138,48 @@ try {
     assert.deepEqual(JSON.parse(await readFile(resolve(productionPath, "manifest.json"), "utf8")), manifest);
     return {productionManifestUntouched: true, nativeGrantGestureCovered: false};
   });
+  await check("两个授权入口保留暂停，只有明确继续才恢复真实写入（授权响应替身）", async () => {
+    // Actual optional permission was seeded above. Stub only request's response:
+    // this validates both production UI handlers + real storage/background/IDB,
+    // not the native permission prompt or a toolbar activeTab gesture.
+    for (const entry of ["popup", "app"]) {
+      console.log(`\n  ${entry}: pause and open`);
+      await settings({paused: true});
+      const page = entry === "popup" ? await browser.newPage() : app;
+      await page.bringToFront();
+      if (entry === "popup") {
+        await page.goto(`chrome-extension://${extensionId}/popup.html`, {waitUntil: "domcontentloaded"});
+        await page.waitForFunction(() => document.querySelector("#status-label").textContent.includes("已暂停") && !document.querySelector("#grant").disabled);
+      } else {
+        await app.reload({waitUntil: "domcontentloaded"});
+        await app.waitForFunction(() => document.querySelector("#capture-label").textContent.includes("已暂停"));
+        await app.click("#settings-btn");
+      }
+      const button = entry === "popup" ? "grant" : "settings-enable-auto";
+      await page.evaluate((id) => {
+        chrome.permissions.request = async () => true;
+        document.getElementById(id).hidden = false;
+      }, button);
+      console.log(`  ${entry}: click authorization`);
+      await page.click(`#${button}`);
+      await page.waitForFunction((isPopup) => (document.querySelector(isPopup ? "#current-status" : "#toast").textContent.includes(isPopup ? "仍暂停" : "仍处于暂停")), {}, entry === "popup");
+      assert.equal(await app.evaluate(async () => (await chrome.storage.local.get("settings")).settings.paused), true);
+      console.log(`  ${entry}: verify pause and no write`);
+      await article.bringToFront();
+      await article.goto(`${origin}/grant-paused-${entry}`, {waitUntil: "domcontentloaded"});
+      await quietNoRecord(`${origin}/grant-paused-${entry}`);
+      await page.bringToFront();
+      if (entry === "app") await app.click("#settings-close");
+      console.log(`  ${entry}: explicit continue`);
+      await page.click(entry === "popup" ? "#pause" : "#pause-btn");
+      await until(() => app.evaluate(async () => !(await chrome.storage.local.get("settings")).settings.paused), "明确继续未恢复设置");
+      await article.bringToFront();
+      const saved = await until(() => find(`${origin}/grant-paused-${entry}`), "明确继续后没有真实保存");
+      assert.equal(saved.captureStatus, "article");
+      if (entry === "popup") await page.close();
+    }
+    return {entries: ["popup", "app"], realPausedWriteGuard: true, nativeGrantGestureCovered: false, requestResponseStubbed: true};
+  });
   await check("无需点击保存：真实正文经 capture → background → IDB 入库", async () => {
     await article.bringToFront();
     await article.goto(`${origin}/automatic`, {waitUntil: "domcontentloaded"});
@@ -155,9 +199,41 @@ try {
     await app.click('.card[data-id] .card-open');
     await app.waitForSelector("#reader[open]");
     assert.ok((await app.$eval("#reader-text", (node) => node.textContent)).includes("cyanmagnolia"));
+    assert.equal(await app.$eval("#original-link", (node) => node.href), `${origin}/automatic`);
+    assert.match(await app.$eval("#reader-meta", (node) => node.textContent), /首次保存/);
+    await app.click("#visits-tab");
+    assert.ok(await app.$$eval("#reader-visits div", (nodes) => nodes.length));
     await app.click("#reader-close");
     await app.$eval("#search", (input) => { input.value = ""; input.dispatchEvent(new Event("input", {bubbles: true})); });
     return {query: "cyanmagnolia", readerContainsBody: true};
+  });
+  await check("零结果可清除查询/日期/主题，归档入口清除隐藏条件后找回正文", async () => {
+    await app.bringToFront();
+    await app.waitForFunction(() => document.querySelector("#cards .card"));
+    await app.click('.card[data-id] [data-action="archive"]');
+    await app.$eval("#search", (input) => { input.value = "unmatchable-zeroflower"; input.dispatchEvent(new Event("input", {bubbles: true})); });
+    await app.waitForFunction(() => !document.querySelector("#empty").hidden && !document.querySelector("#reset-results").hidden);
+    await app.click("#filter-btn");
+    await app.$eval("#from-date", (input) => { input.value = "2099-12-31"; input.dispatchEvent(new Event("change", {bubbles: true})); });
+    await app.$eval("#to-date", (input) => { input.value = "2000-01-01"; input.dispatchEvent(new Event("change", {bubbles: true})); });
+    await app.waitForFunction(() => document.querySelector("#empty h2").textContent.includes("开始日期"));
+    await app.click("#empty-archive");
+    await app.waitForFunction(() => document.querySelector("#cards .card") && location.hash === "#archive");
+    assert.equal(await app.$eval("#search", (input) => input.value), "");
+    assert.equal(await app.$eval("#from-date", (input) => input.value), "");
+    assert.equal(await app.$eval("#to-date", (input) => input.value), "");
+    await app.click('.card[data-id] [data-action="archive"]');
+    await app.click("#reset-results");
+    await app.waitForFunction(() => document.querySelector("#cards .card") && location.hash === "#all");
+    const topic = await app.$(".card [data-topic]");
+    if (!topic) throw new Error("Fixture should provide a topic for filter recovery");
+    await topic.click();
+    await app.$eval("#search", (input) => { input.value = "unmatchable-zeroflower"; input.dispatchEvent(new Event("input", {bubbles: true})); });
+    await app.waitForFunction(() => !document.querySelector("#empty").hidden);
+    await app.click("#reset-results");
+    await app.waitForFunction(() => document.querySelectorAll("#cards .card").length >= 3);
+    assert.match(await app.$eval("#result-label", (node) => node.textContent), /你的阅读记录/);
+    return {clearsQueryDatesTopic: true, archiveReachable: true};
   });
   await check("重复导航合并一条文章、保留两次访问", async () => {
     await article.bringToFront(); await article.reload({waitUntil: "domcontentloaded"});
