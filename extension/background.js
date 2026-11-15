@@ -1,8 +1,20 @@
 import {DEFAULT_SETTINGS, canonicalUrl, isExcluded, mergeCapture, yesterdayKey, visitedOn} from "./core.js";
 import {allPages, mutatePage, deleteAllPages, saveTabMetadata} from "./db.js";
 
+import {BETA_API_BASE} from "./beta-config.js";
+import {createBetaClient, betaPlatform} from "./beta-client.js";
 import {safeTabUrl, tabObservation} from "./tab-memory.js";
 
+const beta = createBetaClient({storage: chrome.storage.local, fetcher: (...args) => fetch(...args), base: BETA_API_BASE,
+  version: chrome.runtime.getManifest().version, platform: betaPlatform(navigator.userAgentData?.platform || navigator.platform),
+  permission: (origin) => chrome.permissions.contains({origins: [`${origin}/*`]}),
+});
+async function resumeBeta() {
+  const status = await beta.status();
+  if (status.configured && status.consent) { await chrome.alarms.create("beta-events", {periodInMinutes: 1}); void beta.flush().catch(console.error); }
+  else await chrome.alarms.clear("beta-events");
+}
+async function betaModeEnabled() { if (await beta.recordEvent("history_mode_enabled")) await beta.flush(); }
 const HOST_ORIGINS = ["http://*/*", "https://*/*"];
 const manualRequests = new Map();
 const activeDocuments = new Map();
@@ -107,7 +119,7 @@ async function observeTab(tab, info = {}, explicit = false) {
   const key = `tab-memory:${tab.id}`;
   const previous = (await chrome.storage.session.get(key))[key];
   let source = previous?.source || null;
-  if (!previous && Number.isInteger(tab.openerTabId)) {
+  if ((!previous || (!previous.source && previous.sourceEligible !== false)) && Number.isInteger(tab.openerTabId)) {
     try {
       const opener = await chrome.tabs.get(tab.openerTabId);
       const sourceUrl = safeTabUrl(opener.url);
@@ -143,9 +155,23 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return {ok: true, auto: !clearing && !config.paused && !isExcluded(sender.url || "", config.excludedDomains) && await hasHostAccess()};
     }
     if (!internal(sender)) throw new Error("仅扩展页面可执行此操作");
+    if (message.type === "BETA_STATUS") return {ok: true, ...await beta.status()};
+    if (message.type === "BETA_SET_CONSENT") {
+      if (typeof message.enabled !== "boolean") throw new Error("无效的统计选择");
+      const status = await beta.setConsent(message.enabled);
+      if (message.enabled) {
+        await chrome.alarms.create("beta-events", {periodInMinutes: 1});
+        void beta.flush().catch(console.error);
+      } else await chrome.alarms.clear("beta-events");
+      return {ok: true, ...status};
+    }
+    if (message.type === "BETA_SUBMIT_FEEDBACK") return {ok: true, ...await beta.submitFeedback(message.form || {})};
+    if (message.type === "BETA_CLEAR_DRAFT") { await beta.clearDraft(); return {ok: true}; }
     if (message.type === "SET_TAB_MEMORY") return serializeWrite(async () => {
       if (typeof message.enabled !== "boolean") throw new Error("无效的历史标签设置");
-      await chrome.storage.local.set({settings: {...await settings(), tabMemoryEnabled: message.enabled}, tabMemoryError: ""});
+      const previous = await settings();
+      await chrome.storage.local.set({settings: {...previous, tabMemoryEnabled: message.enabled}, tabMemoryError: ""});
+      if (message.enabled && !previous.tabMemoryEnabled) void betaModeEnabled().catch(console.error);
       return message.enabled ? collectOpenTabs(false) : {ok: true, count: 0};
     });
     if (message.type === "COLLECT_OPEN_TABS") return serializeWrite(() => collectOpenTabs(message.restoreDeleted === true));
@@ -164,7 +190,12 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       clearing = true;
       try {
         await chrome.storage.local.set({settings: {...await settings(), paused: true}});
-        await deleteAllPages();
+        const openUrls = [];
+        for (const tab of await chrome.tabs.query({})) {
+          if (tab.incognito) continue;
+          for (const raw of [tab.url, tab.pendingUrl]) { const url = safeTabUrl(raw); if (url) openUrls.push(url); }
+        }
+        await deleteAllPages(openUrls);
         chrome.runtime.sendMessage({type: "PAGE_SAVED"}).catch(() => {});
         return {ok: true};
       } finally { clearing = false; }
@@ -179,11 +210,13 @@ chrome.runtime.onInstalled.addListener(async ({reason}) => {
   if (!(await chrome.storage.local.get("settings")).settings) await chrome.storage.local.set({settings: {...DEFAULT_SETTINGS}});
   await chrome.alarms.create("daily-review", {periodInMinutes: 60});
   await badge(); await injectActiveTabs();
+  void resumeBeta().catch(console.error);
   if (reason === "install") await chrome.tabs.create({url: chrome.runtime.getURL("app.html")});
 });
 chrome.runtime.onStartup.addListener(async () => {
   await chrome.alarms.create("daily-review", {periodInMinutes: 60});
   await badge(); await injectActiveTabs(); await dailyReview();
+  void resumeBeta().catch(console.error);
   void serializeWrite(() => collectOpenTabs()).catch(tabMemoryError);
 });
 chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
@@ -223,3 +256,5 @@ async function dailyReview() {
 }
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === "daily-review") dailyReview().catch(console.error); });
 chrome.notifications.onClicked.addListener((id) => { if (id === "yesterday-review") chrome.tabs.create({url: chrome.runtime.getURL("app.html#yesterday")}); });
+
+chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === "beta-events") void beta.flush().catch(console.error); });

@@ -18,7 +18,7 @@ export function mergeTabMetadata(existing, {url: raw, title, eventId, openedAt, 
   const memory = existing?.tabMemory;
   const seen = memory?.opens.some((item) => item.eventId === eventId);
   const append = !seen && (newOpen || !memory);
-  const opens = append ? [...(memory?.opens || []), {eventId, openedAt, source, timeSource}].slice(-MAX_TAB_OPENS) : memory?.opens || [];
+  const opens = append ? [...(memory?.opens || []), {eventId, openedAt, source, timeSource}].slice(-MAX_TAB_OPENS) : (memory?.opens || []).map(item => item.eventId === eventId && !item.source && source ? {...item, source} : item);
   return {...base,
     // Metadata never displaces a captured article, its title, tags or archive.
     title: base.text ? base.title : cleanText(title).slice(0, 500) || base.title,
@@ -44,7 +44,12 @@ export function tabObservation(previous, tab, info, {url, source, explicit = fal
   const navigation = Boolean(previous && (previous.ready || previous.nextNavigation));
   const newOpen = explicit || !previous || (url !== previous.url && navigation) || (previous.nextNavigation && info.status === "complete");
   const state = {url, title: (tab.title || "").slice(0, 500), eventId: newOpen ? eventId : previous.eventId,
-    openedAt: newOpen ? now : previous.openedAt, source: newOpen && previous && url !== previous.url ? null : source, timeSource: newOpen ? info.snapshot ? "observed" : "opened" : previous.timeSource, ready: tab.status === "complete",
+    openedAt: newOpen ? now : previous.openedAt, source: newOpen && previous && url !== previous.url ? null : source, sourceEligible: newOpen && previous && url !== previous.url ? false : previous?.sourceEligible !== false, timeSource: newOpen ? info.snapshot ? "observed" : "opened" : previous.timeSource, ready: tab.status === "complete",
     nextNavigation: Boolean(previous?.nextNavigation && !newOpen && url === previous.url && info.status !== "complete")};
   return {deferred: false, state, newOpen, from: previous && url !== previous.url && !newOpen ? previous.url : null};
+}
+
+export async function tabStopKey(url) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalUrl(url)));
+  return `sha256:${[...new Uint8Array(digest)].map(n => n.toString(16).padStart(2, "0")).join("")}`;
 }

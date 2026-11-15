@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mergeTabMetadata, removeRedirectEvent, normalizeTabMemory, MAX_TAB_OPENS, tabObservation} from "../extension/tab-memory.js";
+import {mergeTabMetadata, removeRedirectEvent, normalizeTabMemory, MAX_TAB_OPENS, tabObservation, tabStopKey} from "../extension/tab-memory.js";
 import {mergeCapture, filterRecords, DEFAULT_SETTINGS, canonicalUrl, localDateKey} from "../extension/core.js";
 const event = (overrides = {}) => ({url: "https://example.com/article?utm_source=x", title: "Unopened article", eventId: "open1", openedAt: 1000, ...overrides});
 test("Tab memory is off by default, with no body/history invented for an unopened link", () => {
@@ -79,4 +79,15 @@ test("A later navigation does not inherit the initial opener as a fabricated new
   const source={url:"https://social.test/post",title:"Parent",kind:"opener"};
   const result=tabObservation({url:"https://example.com/a",ready:true,eventId:"a",openedAt:1000,source},{status:"loading",title:"B"},{url:"https://example.com/b"},{url:"https://example.com/b",source,eventId:"b",now:2000});
   assert.equal(result.state.source,null);
+});
+
+test("Late reliable opener fills the same event without increasing opens or replacing organization",()=>{
+ const first=mergeTabMetadata(undefined,event());
+ const source={url:"https://parent.test/post",title:"Actual parent",kind:"opener"};
+ const next=mergeTabMetadata({...first,tags:["keep"]},event({source,newOpen:false}));
+ assert.equal(next.tabMemory.openCount,1);assert.equal(next.tabMemory.opens.length,1);assert.deepEqual(next.tabMemory.opens[0].source,source);assert.deepEqual(next.tags,["keep"]);
+});
+test("Clear suppression fingerprints canonicalize URL variants without retaining raw URLs",async()=>{
+ const url="https://private.example/path?secret=sensitive&utm_source=x";
+ const key=await tabStopKey(url);assert.match(key,/^sha256:[0-9a-f]{64}$/);assert.ok(!key.includes("private"));assert.ok(!key.includes("sensitive"));assert.equal(key,await tabStopKey("https://private.example/path?secret=sensitive"));
 });

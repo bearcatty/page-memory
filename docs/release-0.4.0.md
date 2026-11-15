@@ -11,3 +11,5 @@ P0：用户主动开启后收下当前/后续普通 HTTP(S) 标签（含后台�
 P1 每日接续提醒不阻塞本版P0；本轮不新增标签提醒或账号/同步。公开体验反馈客户端按独立PB1增量交付，默认关闭且需独立同意，不上传浏览内容。
 
 API依据：[Chrome tabs](https://developer.chrome.com/docs/extensions/reference/api/tabs)、[storage.session](https://developer.chrome.com/docs/extensions/reference/api/storage)。
+
+QA核心checkpoint修复：清空抑制当时仍开而未入库的URL（持久指纹、不留新URL原文）；真实opener晚到时只补同一打开事件来源、不增加次数，后续导航仍不猜来源。PB1接口/独立同意/匿名反馈/有界离线队列已加客户端，API默认未配置。最终验证以内部单一候选交付记录为准。

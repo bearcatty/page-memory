@@ -1,5 +1,7 @@
 import {DEFAULT_SETTINGS, filterRecords, normalizeDomains, canonicalUrl, mergeCapture, yesterdayKey, visitedOn, searchTokens, summarize} from "./core.js";
 import {allPages, mutatePage, importPages} from "./db.js";
+import {BETA_API_BASE} from "./beta-config.js";
+import {betaOrigin} from "./beta-client.js";
 import {normalizeTabMemory} from "./tab-memory.js";
 import {demoPages} from "./demo.js";
 
@@ -538,6 +540,55 @@ $("collect-open-tabs").onclick = () => void guarded(async () => {
   const result = await requestMessage({type: "COLLECT_OPEN_TABS", restoreDeleted: true});
   await refresh(); toast(result.paused ? "保存仍暂停，需明确继续才可重新收下" : `已明确重新收下 ${result.count} 个当前标签（含已删除网址）`);
 });
+function requestBetaOrigin() {
+  let origin;
+  try { origin = betaOrigin(BETA_API_BASE); } catch { return Promise.resolve(false); }
+  if (!origin) return Promise.resolve(false);
+  // Keep this request synchronous in the actual consent/submit click handler.
+  return chrome.permissions.request({origins: [`${origin}/*`]});
+}
+async function renderBeta(restoreDraft = false) {
+  const status = await requestMessage({type: "BETA_STATUS"});
+  $("beta-service-status").textContent = status.configured ? `反馈服务：${status.origin}。统计${status.consent ? "已同意" : "未同意"}，待发 ${status.queued} 项。${status.error}` : "当前候选尚未配置反馈服务，不会向生产地址试写；可使用邮件反馈。";
+  $("beta-enable").hidden = status.consent;
+  $("beta-disable").hidden = !status.consent;
+  $("beta-enable").disabled = !status.configured;
+  $("feedback-submit").disabled = !status.configured;
+  if (restoreDraft && status.draft) {
+    $("feedback-category").value = status.draft.category;
+    $("feedback-message").value = status.draft.message;
+    $("feedback-email").value = status.draft.email;
+    $("feedback-link").checked = status.draft.linkInstance;
+  }
+}
+$("feedback-btn").onclick = () => void guarded(async () => {
+  if (!extension || demo) { toast("演示不发送反馈或产品事件，请打开正式插件"); return; }
+  await renderBeta(true); $("beta-dialog").showModal();
+});
+$("beta-close").onclick = () => $("beta-dialog").close();
+$("beta-enable").onclick = () => {
+  const permission = requestBetaOrigin();
+  void guarded(async () => {
+    if (!(await permission)) { $("beta-service-status").textContent = "未授予服务连接权限，统计仍关闭"; return; }
+    await requestMessage({type: "BETA_SET_CONSENT", enabled: true}); await renderBeta();
+  });
+};
+$("beta-disable").onclick = () => void guarded(async () => { await requestMessage({type: "BETA_SET_CONSENT", enabled: false}); await renderBeta(); });
+$("feedback-form").onsubmit = (event) => {
+  event.preventDefault();
+  const permission = requestBetaOrigin();
+  $("feedback-form").querySelectorAll("input,textarea,select,button").forEach(node => { node.disabled = true; }); $("feedback-result").textContent = "正在提交，请等待真实回执…";
+  void (async () => {
+    try {
+      if (!(await permission)) throw new Error("未授予服务连接权限，未提交反馈");
+      const result = await requestMessage({type: "BETA_SUBMIT_FEEDBACK", form: {category: $("feedback-category").value, message: $("feedback-message").value, email: $("feedback-email").value, linkInstance: $("feedback-link").checked}});
+      $("feedback-result").textContent = `已收到反馈，编号 ${result.feedback_id}${result.duplicate ? "（同一请求已收到）" : ""}`;
+      $("feedback-form").reset();
+    } catch (error) { $("feedback-result").textContent = `尚未确认成功：${error.message}`; }
+    finally { $("feedback-form").querySelectorAll("input,textarea,select,button").forEach(node => { node.disabled = false; }); $("feedback-submit").disabled = !BETA_API_BASE; }
+  })();
+};
+$("feedback-clear").onclick = () => void guarded(async () => { await requestMessage({type: "BETA_CLEAR_DRAFT"}); $("feedback-form").reset(); $("feedback-result").textContent = "本机反馈草稿已清除"; });
 $("settings-open-tabs").onclick = () => { $("settings").close(); setView("tabs"); };
 function showSettings() {
   $("enabled").checked = !config.paused; $("reminder").checked = config.reminder;

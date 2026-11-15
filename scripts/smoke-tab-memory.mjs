@@ -118,8 +118,18 @@ try{
    await app.evaluate(async url=>(await import("./db.js")).mutatePage(url,()=>null),`${origin}/deleted`);
    await message({type:"COLLECT_OPEN_TABS"});assert.equal(await find(`${origin}/deleted`),undefined);
    await message({type:"COLLECT_OPEN_TABS",restoreDeleted:true});assert.ok(await find(`${origin}/deleted`));
+   await settings({paused:true});
+   const never=await create("/never-collected-before-clear");
+   await wait(300);assert.equal(await find(`${origin}/never-collected-before-clear`),undefined);
    await message({type:"CLEAR_LIBRARY"});assert.equal((await records()).length,0);
+   const stops=await app.evaluate(async url=>{
+     const {openDatabase}=await import("./db.js");const {tabStopKey}=await import("./tab-memory.js");
+     const key=await tabStopKey(url);const db=await openDatabase();
+     return new Promise(resolve=>{const req=db.transaction("deleted").objectStore("deleted").getAllKeys();req.onsuccess=()=>resolve({hashPresent:req.result.includes(key),rawPresent:req.result.includes(url)});});
+   },`${origin}/never-collected-before-clear`);
+   assert.equal(stops.hashPresent,true);assert.equal(stops.rawPresent,false);
    await settings({paused:false});await message({type:"COLLECT_OPEN_TABS"});assert.equal((await records()).length,0);
+   await close(never.id);await create("/never-collected-before-clear");await wait(300);assert.equal(await find(`${origin}/never-collected-before-clear`),undefined);
    await message({type:"COLLECT_OPEN_TABS",restoreDeleted:true});assert.ok((await records()).length>0);
  });
  await check("正常浏览器重开后元数据/已处理状态持久，模式仍由设置控制",async()=>{

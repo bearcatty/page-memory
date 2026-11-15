@@ -11,6 +11,7 @@
     "package": "node scripts/package.mjs",
     "smoke": "node scripts/smoke-extension.mjs",
     "smoke:tabs": "node scripts/smoke-tab-memory.mjs",
+    "smoke:beta": "node scripts/smoke-beta-client.mjs",
     "benchmark": "node scripts/benchmark-search.mjs",
     "build:site": "node scripts/build-site.mjs",
     "preview:site": "npm run build:site && node scripts/preview-site.mjs",

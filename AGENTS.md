@@ -129,3 +129,11 @@ npm run package       # 产出 artifacts/page-memory-*.zip（勿把 zip 提交�
 - 全局暂停/排除/隐身同样适用。删除和清空保留最小URL停止标记防回填，清空暂停两种保存；只有明确手动保存/导入/重新收下可恢复。关闭metadata不撤销正文授权。
 - JSON v2保留新元数据和处理状态，兼容v1且跳过已有记录；设置/权限不备份迁移。仍使用IDB v2，无破坏性schema变更。
 - 新风险验证：`HEADLESS=1 npm run smoke:tabs`；所有测试仅隔离headless，不回退有头。生产基线6658f332，当前只本地候选，任何push/merge均须另有明确发布授权。
+
+## PB1 可选网络客户端
+
+- beta-config.js API默认空，不得拿生产域名试写；core写入不await统计网络。beta-client.js仅白名单事件/自愿反馈，独立consentOrigin+generation、最多8项队列、3秒预算、撤回清队列/ID及abort。新增服务origin重选，禁止透传record/任意metadata。
+- 用户反馈匿名可用，单独linkInstance才关联；反馈草稿仅失败时本机保留，真实编号才报成功。服务/网站/受保护运营后台归OP独立候选，本地联调不包含生产安装授权。
+- 默认无host权限仍是硬约束；反馈请求只在实际用户动作申请精确API站点，不改全站正文权限模型。HEADLESS=1 npm run smoke:beta为本地协议fixture；真实后端持久化/鉴权由独立测试提供，不混称产品通过。
+
+清空还会为当时仍开的普通标签建立本机URL指纹停止标记（不保存未入库URL原文），防止暂停期间未入库的旧标签在继续后回填；明确重新收下或手动保存才解除。
