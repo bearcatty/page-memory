@@ -29,6 +29,7 @@ export function createBetaClient({storage, fetcher, base = "", version, platform
     const timer = setTimeout(() => controller.abort(), budgetMs);
     try {
       const response = await fetcher(`${origin}${path}`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body), credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", redirect: "error", signal: controller.signal});
+      if (response.status === 410 && path === "/api/v1/feedback") throw failure("这条反馈已被删除，原请求不能重试。草稿仍保留；如需提交新反馈，请先点击「清除本机草稿」后重新填写。", false);
       if (!response.ok) throw failure(response.status === 409 ? "提交内容与原请求不一致，请检查后重新提交" : "服务暂未确认提交，请稍后重试", response.status === 429 || response.status >= 500, Math.min(3600000, Math.max(response.status === 429 ? 60000 : 0, (Math.max(0, Number(response.headers.get("Retry-After"))) || 0) * 1000)));
       const result = await response.json();
       if (result?.ok !== true) throw failure("服务未返回有效回执，请保留草稿后重试", true);

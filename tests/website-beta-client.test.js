@@ -22,3 +22,9 @@ test('Withdrawing click consent aborts pending sends and does not create new one
   recorder.setConsent(true); recorder.click(); assert.equal(calls, 1); recorder.setConsent(false);
   assert.equal(observed.aborted, true); recorder.click(); assert.equal(calls, 1);
 });
+
+test('Deleted feedback preserves the permanent server error code without reporting a receipt',async()=>{
+ let calls=0;
+ await assert.rejects(postBeta('/api/v1','/feedback',{request_id:'retained-id'},{fetchImpl:async()=>{calls++;return {ok:false,status:410,json:async()=>({ok:false,error:{code:'feedback_deleted',retryable:false}})};}}),/feedback_deleted/);
+ assert.equal(calls,1);
+});

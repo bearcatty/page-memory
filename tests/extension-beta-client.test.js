@@ -80,7 +80,7 @@ test("Consent and queue cannot transfer to a different configured service origin
 
 test("Deleted feedback 410 is permanent and never queued for background retry",async()=>{
  const h=harness({network:async()=>({ok:false,status:410,headers:{get:()=>null}})});
- await assert.rejects(()=>h.client.submitFeedback({category:"problem",message:"Synthetic deleted report"}),error=>error.retryable===false);
+ await assert.rejects(()=>h.client.submitFeedback({category:"problem",message:"Synthetic deleted report"}),error=>error.retryable===false && /已被删除/.test(error.message) && /清除本机草稿/.test(error.message));
  assert.equal(h.calls.length,1);assert.equal(h.values.betaFeedbackReceipt,undefined);
  assert.ok(h.values.betaFeedbackDraft.payload.request_id);
  await h.client.flush();

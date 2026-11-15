@@ -83,7 +83,7 @@ if (typeof document !== 'undefined') {
         completed = true; status.textContent = `反馈已收到，编号：${result.feedback_id}。这不表示已处理或已验证邮箱。`;
         try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* No local draft remains when available. */ }
       } catch (error) {
-        status.textContent = error.message === 'rate_limited' ? '提交过于频繁。请至少等待60秒后重试，同一内容不会重复创建编号。' : '未取得成功回执。可以重试同一内容，或明确开始新反馈；请勿反复另开提交。';
+        status.textContent = error.message === 'feedback_deleted' ? '这条反馈已被删除，原请求不能重试。草稿仍保留；如需提交新反馈，请明确点击「开始新反馈」后重新填写。' : error.message === 'rate_limited' ? '提交过于频繁。请至少等待60秒后重试，同一内容不会重复创建编号。' : '未取得成功回执。可以重试同一内容，或明确开始新反馈；请勿反复另开提交。';
         submit.disabled = false;
       }
     });
