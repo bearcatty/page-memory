@@ -11,13 +11,13 @@ async function refresh() {
   $("grant").hidden = hostGranted;
   $("revoke").hidden = !hostGranted;
   $("mode-copy").textContent = hostGranted
-    ? "授权已生效。前台打开网页后自动留住正文；可暂停、排除网站或关闭此权限。"
-    : "授权一次，以后浏览时自动保存。不开启也可点击保存当前页，内容始终留在本机。";
+    ? config.paused ? "网站权限已授予，保存仍暂停。点击「继续保存」后才会自动记录。" : "授权已生效。前台打开网页后自动留住正文；可暂停、排除网站或关闭此权限。"
+    : config.paused ? "点击保存已暂停。授予网站权限也会保留暂停；点击「继续保存」才恢复。" : "授权一次，以后浏览时自动保存。不开启也可点击保存当前页，内容始终留在本机。";
   $("total").textContent = pages.length;
   $("today").textContent = pages.filter((r) => visitedOn(r, localDateKey())).length;
   $("pause").textContent = config.paused ? "继续保存" : "暂停保存";
   $("dot").style.background = config.paused ? "#c9a96a" : hostGranted ? "#7bab95" : "#8f7db4";
-  $("status-label").textContent = config.paused ? "保存已暂停" : hostGranted ? "全站自动记录已开启" : "手动保存模式";
+  $("status-label").textContent = config.paused ? hostGranted ? "自动记录 · 已暂停" : "点击保存 · 已暂停" : hostGranted ? "全站自动记录已开启" : "手动保存模式";
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
   let text = "打开普通网页即可保存";
   try {
@@ -55,11 +55,10 @@ $("grant").onclick = () => {
   // Start permission request synchronously inside the user's click.
   const request = chrome.permissions.request({origins});
   void perform(async () => {
-    if (!(await request)) { message("未开启自动记录。你仍可手动保存当前页。"); return; }
-    if (config?.paused) await chrome.storage.local.set({settings: {...config, paused: false}});
+    if (!(await request)) { message(config.paused ? "未授予网站权限，保存仍暂停" : "未开启自动记录。你仍可手动保存当前页。"); return; }
     await chrome.runtime.sendMessage({type: "REQUEST_HOST_ACCESS"});
     await refresh();
-    message("自动记录已开启 ✓ 无需再点击收藏");
+    message(config.paused ? "已授予网站权限，保存仍暂停；点击「继续保存」后恢复" : "自动记录已开启 ✓ 无需再点击收藏");
   });
 };
 $("revoke").onclick = () => void perform(async () => {

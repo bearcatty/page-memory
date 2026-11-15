@@ -96,7 +96,7 @@ SITE_BASE_PATH=/page-memory/ npm run build:site
 
 ## 官网对外信息
 
-官网不展示 GitHub、Issues、更新记录或仓库地址。二期站内反馈随账号系统交付，见网站架构文档。删除这些链接不改变源仓库本身的公开状态。
+官网不展示 GitHub、Issues、更新记录或仓库地址。现有用户反馈为 mailto 邮件入口，由用户在邮件应用确认发送；未来站内表单与账号系统是独立后续规划，见网站架构文档。删除这些链接不改变源仓库本身的公开状态。
 
 ## Hostinger + Cloudflare Web Analytics
 
