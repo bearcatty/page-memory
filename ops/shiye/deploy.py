@@ -103,8 +103,9 @@ def render_config(root):
     root * {root}
     encode zstd gzip
     import shiye_headers
-    # Resource URLs are not content-hashed yet; revalidate every response.
-    header Cache-Control "no-cache"
+    # Revalidate unhashed resources and preserve bytes for CSP/integrity checks.
+    # Cloudflare otherwise rewrites mailto links and injects email-decode.min.js.
+    header Cache-Control "no-cache, no-transform"
     file_server {{
         hide .htaccess _headers deploy-manifest.json
     }}
@@ -160,8 +161,14 @@ def health(root, *, public=False):
     for path in ['/', '/download/', '/help/', '/privacy/', '/app/', '/demo/']:
         status, headers, body = request(path, public=public)
         filename = root / path.strip('/') / 'index.html'
-        if status != 200 or hashlib.sha256(body).hexdigest() != digest(filename):
-            raise RuntimeError(f'Wrong site content: {path} ({status})')
+        expected_hash, actual_hash = digest(filename), hashlib.sha256(body).hexdigest()
+        if status != 200 or actual_hash != expected_hash:
+            source = 'Cloudflare' if public else 'origin'
+            raise RuntimeError(f'Wrong {source} content: {path} (HTTP {status}; '
+                               f'expected SHA256 {expected_hash}, received {actual_hash})')
+        directives = {v.strip().lower() for v in headers.get('cache-control', '').split(',')}
+        if not {'no-cache', 'no-transform'} <= directives:
+            raise RuntimeError(f'Missing cache/integrity directives: {path}')
         expected_csp = next(line.strip().split(': ', 1)[1] for line in (root / '_headers').read_text().splitlines() if line.strip().startswith('Content-Security-Policy:'))
         if headers.get('content-security-policy') != expected_csp:
             raise RuntimeError('Wrong CSP')

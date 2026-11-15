@@ -16,7 +16,7 @@
 
 服务器通过专用 `shiye-deploy` 账号和 forced command 接收上传，无法开通用 shell、端口转发或运行上传的代码。root 管理的 `/usr/local/sbin/shiye-deploy` 仅接受 `publish <release-id>` 或 `rollback <release-id>`，对应源码在 `ops/shiye/`。流水线不会更新这个 root 脚本；修改部署协议后须由管理员审阅并安装到服务器。
 
-发布会拒绝压缩包中的链接、设备及路径穿越，核对每个文件的 SHA-256，再安装到 `/srv/www/shiye.app/releases/<release-id>`。Caddy 配置在一次 reload 中绑定本次产物目录和 `_headers` 安全策略，避免内容与 CSP hash 混用。只有源站及 Cloudflare 公网的页面、404、ZIP 校验和跳转都通过，才更新 `current`；验证或 reload 失败时恢复旧配置和目录。工作流和服务器文件锁避免并发切换。当前资源没有哈希文件名，因此 Caddy 为所有响应设置 `Cache-Control: no-cache`，让浏览器与 CDN 在复用前重新验证；首次迁移时清除旧 CDN 缓存。
+发布会拒绝压缩包中的链接、设备及路径穿越，核对每个文件的 SHA-256，再安装到 `/srv/www/shiye.app/releases/<release-id>`。Caddy 配置在一次 reload 中绑定本次产物目录和 `_headers` 安全策略，避免内容与 CSP hash 混用。只有源站及 Cloudflare 公网的页面、404、ZIP 校验和跳转都通过，才更新 `current`；验证或 reload 失败时恢复旧配置和目录。工作流和服务器文件锁避免并发切换。当前资源没有哈希文件名，因此 Caddy 为所有响应设置 `Cache-Control: no-cache, no-transform`，让浏览器与 CDN 在复用前重新验证，并禁止边缘改写正文；首次迁移时清除旧 CDN 缓存。新增反馈邮箱曾触发 Cloudflare 邮箱混淆，改写 mailto 并注入解码脚本，使公网 SHA-256 校验失败；`no-transform` 保留发布字节与 CSP 的一致性，不需要关闭完整性检查。
 
 版本目录目前保留供回滚，不自动删除；管理员定期检查磁盘，在确认不再需要后清理旧目录，始终保留当前版本及可用回滚版本。没有修改过的旧静态资源不会引入新依赖，但多文件页面的在途请求仍可能跨越发布时间；后续可为资源增加内容哈希来进一步改进。
 
