@@ -14,7 +14,7 @@ Chrome Manifest V3 扩展，当前版本 **0.3.2**。正文、摘要与索引留
 
 不开启全站权限时，点击扩展图标会保存当前页。安装本身不会默认读取所有网站。
 
-本地加载目录：`/Users/bytedance/work/idea/chrome-memory/extension`。更新后重新加载扩展并刷新已有网页。
+本地加载目录：`/Users/bytedance/work/idea/chrome-memory/extension`。更新前导出 JSON 备份，下载并解压新版，用新版全部文件替换原加载目录中的旧文件，保持路径不变；再重新加载扩展、核对版本并刷新已有网页，不要先卸载。
 
 ## 已具备的功能
 
@@ -75,3 +75,5 @@ npm run check:site
 ```
 
 [网站架构](docs/website-architecture.md) · [托管配置](docs/shiye-deployment.md)。主域配置集中在 `website/config.json`；商店链接未配置时明确提供开发版ZIP，不伪造上架状态。
+
+研发 smoke 默认只启动隔离的 headless Chrome：`HEADLESS=1 npm run smoke`。`HEADLESS=0` 会直接停止；不回退有头浏览器、不隐藏或操作日常 Chrome。工具栏 activeTab 与原生授权弹窗不在无头验证范围，单列未验。
