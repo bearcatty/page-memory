@@ -13,6 +13,9 @@ const extension = Boolean(globalThis.chrome?.runtime?.id);
 const HOST_ORIGINS = ["http://*/*", "https://*/*"];
 const PAGE_SIZE = 48;
 let records = [];
+let userTagLabels = new Set();
+const PRODUCT_TOPICS = {"人工智能":"AI", "开发":"Development", "产品设计":"Product design", "商业":"Business", "阅读生活":"Reading", "其他阅读":"Other reading"};
+function topicCaption(value) { return currentLanguage() === "en" && !userTagLabels.has(value) ? PRODUCT_TOPICS[value] || value : value; }
 let config = {...DEFAULT_SETTINGS};
 let hostGranted = false;
 let hostStatusKnown = !extension;
@@ -208,12 +211,13 @@ function setView(next) {
   render();
 }
 function renderTopics() {
+  userTagLabels = new Set(records.flatMap(record => record.tags || []));
   const counts = new Map();
   for (const record of records.filter((r) => !r.archived)) {
     for (const t of new Set([...(record.topics || []), ...(record.tags || [])])) counts.set(t, (counts.get(t) || 0) + 1);
   }
   $("topics").innerHTML = [...counts].sort((a, b) => b[1] - a[1]).map(([t, count], i) =>
-    `<button class="topic-btn ${topic === t ? "active" : ""}" data-topic="${escape(t)}" aria-pressed="${topic === t}"><span class="topic-dot" style="--dot:${palette[i % palette.length][1]}"></span>${escape(t)}<em>${count}</em></button>`
+    `<button class="topic-btn ${topic === t ? "active" : ""}" data-topic="${escape(t)}" aria-pressed="${topic === t}"><span class="topic-dot" style="--dot:${palette[i % palette.length][1]}"></span>${escape(topicCaption(t))}<em>${count}</em></button>`
   ).join("") || uiText('<p class="no-topics">阅读之后，主题会自然出现</p>');
 }
 function renderDigest() {
@@ -246,7 +250,7 @@ function renderDigest() {
     try { source ||= new URL(record.url).hostname; } catch { source ||= uiText("网页"); }
     return uiHtml`<button class="digest-item" data-digest-id="${escape(record.id)}"><span class="digest-item-heading">${escape(record.title)}</span><q>${escape(record.digestExcerpt)}</q><span class="digest-item-source">${escape(source)} · ${date(record.lastVisited)} · 打开正文 ↗</span></button>`;
   }).join("")}</div>` : uiText('<p class="digest-no-excerpts">昨日记录暂未保存足够正文。下方链接仍可帮助你回到原网页。</p>');
-  $("digest").innerHTML = uiHtml`<h2>✦ 昨天，你留下了 ${pages.length} 页记忆</h2><p>内容主要围绕 ${[...topics.keys()].map(escape).join("、")}，保存正文约 ${reading} 分钟阅读量。<br>精选摘录直接来自已保存正文；完整记录仍在下方。</p><div class="digest-groups">${[...topics].map(([t, n]) => uiHtml`<button data-topic="${escape(t)}">${escape(t)} · ${n} 篇</button>`).join("")}</div>${highlights}`;
+  $("digest").innerHTML = uiHtml`<h2>✦ 昨天，你留下了 ${pages.length} 页记忆</h2><p>内容主要围绕 ${[...topics.keys()].map(t=>escape(topicCaption(t))).join("、")}，保存正文约 ${reading} 分钟阅读量。<br>精选摘录直接来自已保存正文；完整记录仍在下方。</p><div class="digest-groups">${[...topics].map(([t, n]) => uiHtml`<button data-topic="${escape(t)}">${escape(topicCaption(t))} · ${n} 篇</button>`).join("")}</div>${highlights}`;
 }
 function digestWeight(record) {
   return (record.starred ? 4 : 0) + Math.min(record.tags?.length || 0, 3) + (record.topics?.length ? 1 : 0)
@@ -300,14 +304,14 @@ async function render() {
     button.classList.toggle("active", button.dataset.view === view && !topic);
     if (button.dataset.view === view && !topic) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
   });
-  $("page-title").innerHTML = `${escape(topic || titles[view])}<span>.</span>`;
-  $("page-subtitle").textContent = topic ? uiHtml`围绕「${topic}」的内容与阅读记忆。` : subtitles[view];
-  $("breadcrumb").innerHTML = uiHtml`知识库 <span>/</span> ${escape(topic || labels[view])}`;
+  $("page-title").innerHTML = `${escape(topic ? topicCaption(topic) : titles[view])}<span>.</span>`;
+  $("page-subtitle").textContent = topic ? uiHtml`围绕「${topicCaption(topic)}」的内容与阅读记忆。` : subtitles[view];
+  $("breadcrumb").innerHTML = uiHtml`知识库 <span>/</span> ${escape(topic ? topicCaption(topic) : labels[view])}`;
   $("all-count").textContent = records.filter((r) => !r.archived).length;
   $("starred-count").textContent = records.filter((r) => r.starred && !r.archived).length;
   $("archive-count").textContent = records.filter((r) => r.archived).length;
   $("yesterday-count").textContent = records.filter((r) => !r.archived && visitedOn(r, yesterdayKey())).length;
-  $("result-label").textContent = query ? uiHtml`搜索「${query}」` : topic ? uiHtml`${topic} · 相关内容` : view === "yesterday" ? uiText("昨天留下的内容") : uiText("你的阅读记录");
+  $("result-label").textContent = query ? uiHtml`搜索「${query}」` : topic ? uiHtml`${topicCaption(topic)} · 相关内容` : view === "yesterday" ? uiText("昨天留下的内容") : uiText("你的阅读记录");
   renderTopics(); renderDigest(); renderWelcome();
   $("onboarding").hidden = !extension || demo || view === "tabs" || hostGranted || onboardingDismissed;
   let pages;
@@ -351,7 +355,7 @@ async function render() {
         <div class="card-cover" style="--cover-bg:${bg};--cover-fg:${fg}"><span class="cover-domain">${escape(host.toUpperCase())}</span><span class="cover-symbol" aria-hidden="true">${symbol}</span><span class="cover-title">${caption}</span><span class="saved-badge">${record.demo ? uiText("演示内容") : record.captureStatus === "article" ? record.truncated ? uiText("✓ 正文已保存 · 已截断") : uiText("✓ 正文已保存") : uiText("↗ 链接已保存")}</span></div>
         <div class="card-body"><div class="source"><span class="source-icon" aria-hidden="true">${escape(host[0].toUpperCase())}</span><span>${escape(record.siteName || host)}</span><span>${record.captureStatus === "article" ? uiText("网页文章") : uiText("网页链接")}</span></div><h2>${highlighted(record.title, tokens)}</h2><p class="card-summary">${highlighted(matchSnippet(record, tokens), tokens)}</p></div>
       </button>
-      <div class="card-tags">${[...(record.topics || []), ...(record.tags || [])].slice(0, 4).map((t) => `<button class="tag" data-topic="${escape(t)}">${escape(t)}</button>`).join("") || uiText('<span class="tag">未分类</span>')}</div>
+      <div class="card-tags">${[...(record.topics || []), ...(record.tags || [])].slice(0, 4).map((t) => `<button class="tag" data-topic="${escape(t)}">${escape(topicCaption(t))}</button>`).join("") || uiText('<span class="tag">未分类</span>')}</div>
       <div class="card-footer"><span>◷ ${record.tabMemory && view === "tabs" ? uiHtml`最近收下/打开 ${date(record.tabMemory.lastOpened)}` : date(record.lastVisited)} · ${(record.visits || []).length} 次正文保存</span><button data-action="archive" aria-label="${record.archived ? uiText("移出归档") : uiText("归档")}">${record.archived ? "↶" : "▤"}</button></div>
       ${record.tabMemory ? uiHtml`<div class="tab-memory-meta"><span>${record.tabMemory.pending ? uiText("待处理") : uiText("已处理")} · ${record.captureStatus === "article" ? uiText("已有正文") : uiText("仅链接")} · ${record.tabMemory.openCount} 次打开/收下线索</span><small>首次收下/打开 ${date(record.tabMemory.firstOpened)} · 来源：${escape(tabSource(record))}</small><div><button data-action="reopen" class="secondary-button">重新打开 ↗</button><button data-action="process" class="secondary-button">${record.tabMemory.pending ? uiText("标为已处理") : uiText("设为待处理")}</button></div></div>` : ""}
     </div>`;
