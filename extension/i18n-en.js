@@ -759,5 +759,6 @@ export const EN = {
   "Chrome 扩展": "Chrome extension",
   "无需账号": "No account needed",
   "仅支持 HTTP(S) 网页": "Only HTTP(S) pages are supported",
-  "域名格式不正确：": "Invalid domain: "
+  "域名格式不正确：": "Invalid domain: ",
+  "● 浏览记录仅存本机": "● Browsing records stay local"
 };
