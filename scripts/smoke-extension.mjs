@@ -6,6 +6,13 @@ import {resolve, dirname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {tmpdir} from "node:os";
 
+// Background-only policy: never fall back to a visible browser during debugging.
+if (process.env.HEADLESS && process.env.HEADLESS !== "1") {
+  throw new Error("Smoke tests require HEADLESS=1; native gestures remain unverified rather than launching headed Chrome.");
+}
+const headless = true;
+// This switches a virtual tab inside the isolated headless browser only.
+const activateTab = (page) => page.bringToFront();
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const productionPath = resolve(root, "extension");
 const scratch = await mkdtemp(resolve(tmpdir(), "page-memory-e2e-"));
@@ -15,7 +22,7 @@ const manifest = JSON.parse(await readFile(resolve(extensionPath, "manifest.json
 const HOST_ORIGINS = ["http://*/*", "https://*/*"];
 const report = {
   version: manifest.version, status: "running", checks: [],
-  platform: process.platform, headless: process.env.HEADLESS === "1",
+  platform: process.platform, headless,
   permissionHarness: "Isolated temporary extension/profile; no production manifest or personal browser data modified.",
   limitation: "Optional host permission is seeded through a temporary test-only required-host manifest then reloaded with the original optional-only manifest. Capture and revocation use actual Chrome permissions. Native permission-request and toolbar user gestures are not covered.",
 };
@@ -94,7 +101,7 @@ async function quietNoRecord(url, ms = 2400) {
 try {
   browser = await puppeteer.launch({
     executablePath: process.env.CHROME_PATH || process.env.CHROME_EXECUTABLE || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome"),
-    headless: process.env.HEADLESS === "1", ignoreDefaultArgs: ["--disable-extensions"],
+    headless, ignoreDefaultArgs: ["--disable-extensions"],
     args: ["--no-first-run", "--no-default-browser-check"],
     userDataDir: resolve(scratch, "profile"), defaultViewport: {width: 1440, height: 1000},
   });
@@ -146,7 +153,7 @@ try {
       console.log(`\n  ${entry}: pause and open`);
       await settings({paused: true});
       const page = entry === "popup" ? await browser.newPage() : app;
-      await page.bringToFront();
+      await activateTab(page);
       if (entry === "popup") {
         await page.goto(`chrome-extension://${extensionId}/popup.html`, {waitUntil: "domcontentloaded"});
         await page.waitForFunction(() => document.querySelector("#status-label").textContent.includes("已暂停") && !document.querySelector("#grant").disabled);
@@ -165,15 +172,15 @@ try {
       await page.waitForFunction((isPopup) => (document.querySelector(isPopup ? "#current-status" : "#toast").textContent.includes(isPopup ? "仍暂停" : "仍处于暂停")), {}, entry === "popup");
       assert.equal(await app.evaluate(async () => (await chrome.storage.local.get("settings")).settings.paused), true);
       console.log(`  ${entry}: verify pause and no write`);
-      await article.bringToFront();
+      await activateTab(article);
       await article.goto(`${origin}/grant-paused-${entry}`, {waitUntil: "domcontentloaded"});
       await quietNoRecord(`${origin}/grant-paused-${entry}`);
-      await page.bringToFront();
+      await activateTab(page);
       if (entry === "app") await app.click("#settings-close");
       console.log(`  ${entry}: explicit continue`);
       await page.click(entry === "popup" ? "#pause" : "#pause-btn");
       await until(() => app.evaluate(async () => !(await chrome.storage.local.get("settings")).settings.paused), "明确继续未恢复设置");
-      await article.bringToFront();
+      await activateTab(article);
       const saved = await until(() => find(`${origin}/grant-paused-${entry}`), "明确继续后没有真实保存");
       assert.equal(saved.captureStatus, "article");
       if (entry === "popup") await page.close();
@@ -181,7 +188,7 @@ try {
     return {entries: ["popup", "app"], realPausedWriteGuard: true, nativeGrantGestureCovered: false, requestResponseStubbed: true};
   });
   await check("无需点击保存：真实正文经 capture → background → IDB 入库", async () => {
-    await article.bringToFront();
+    await activateTab(article);
     await article.goto(`${origin}/automatic`, {waitUntil: "domcontentloaded"});
     const record = await until(() => find(`${origin}/automatic`), "前台网页未自动保存");
     assert.ok(record.text.includes("cyanmagnolia"));
@@ -193,7 +200,7 @@ try {
     return {title: record.title, characters: record.text.length, visits: record.visits.length};
   });
   await check("管理页能通过正文独有词查找并展开正文", async () => {
-    await app.bringToFront(); await app.reload({waitUntil: "domcontentloaded"});
+    await activateTab(app); await app.reload({waitUntil: "domcontentloaded"});
     await app.waitForSelector("#search"); await app.type("#search", "cyanmagnolia");
     await until(async () => (await app.$$eval(".card", (cards) => cards.length)) > 0, "正文检索没有返回卡片");
     await app.click('.card[data-id] .card-open');
@@ -208,9 +215,9 @@ try {
     return {query: "cyanmagnolia", readerContainsBody: true};
   });
   await check("零结果可清除查询/日期/主题，归档入口清除隐藏条件后找回正文", async () => {
-    await app.bringToFront();
+    await activateTab(app);
     await app.waitForFunction(() => document.querySelector("#cards .card"));
-    await app.click('.card[data-id] [data-action="archive"]');
+    await app.locator('.card[data-id] [data-action="archive"]').click();
     await app.$eval("#search", (input) => { input.value = "unmatchable-zeroflower"; input.dispatchEvent(new Event("input", {bubbles: true})); });
     await app.waitForFunction(() => !document.querySelector("#empty").hidden && !document.querySelector("#reset-results").hidden);
     await app.click("#filter-btn");
@@ -222,12 +229,12 @@ try {
     assert.equal(await app.$eval("#search", (input) => input.value), "");
     assert.equal(await app.$eval("#from-date", (input) => input.value), "");
     assert.equal(await app.$eval("#to-date", (input) => input.value), "");
-    await app.click('.card[data-id] [data-action="archive"]');
+    await app.locator('.card[data-id] [data-action="archive"]').click();
     await app.click("#reset-results");
     await app.waitForFunction(() => document.querySelector("#cards .card") && location.hash === "#all");
     const topic = await app.$(".card [data-topic]");
     if (!topic) throw new Error("Fixture should provide a topic for filter recovery");
-    await topic.click();
+    await app.locator(".card [data-topic]").click();
     await app.$eval("#search", (input) => { input.value = "unmatchable-zeroflower"; input.dispatchEvent(new Event("input", {bubbles: true})); });
     await app.waitForFunction(() => !document.querySelector("#empty").hidden);
     await app.click("#reset-results");
@@ -236,7 +243,7 @@ try {
     return {clearsQueryDatesTopic: true, archiveReachable: true};
   });
   await check("重复导航合并一条文章、保留两次访问", async () => {
-    await article.bringToFront(); await article.reload({waitUntil: "domcontentloaded"});
+    await activateTab(article); await article.reload({waitUntil: "domcontentloaded"});
     const record = await until(async () => {
       const saved = await find(`${origin}/automatic`);
       return saved?.visits.length === 2 && saved;
@@ -313,7 +320,7 @@ try {
     return {persistedRecordCount: after.length};
   });
   await check("撤销真实可选权限后已注入页面和新页面均不保存", async () => {
-    await article.bringToFront();
+    await activateTab(article);
     const removed = await app.evaluate((origins) => chrome.permissions.remove({origins}), HOST_ORIGINS);
     assert.equal(removed, true);
     assert.equal(await app.evaluate((origins) => chrome.permissions.contains({origins}), HOST_ORIGINS), false);
