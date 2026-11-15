@@ -1,10 +1,12 @@
 """OS-protected local CLI; no admin endpoint or frontend credential."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import argparse
 import datetime as dt
 import json
 from pathlib import Path
 import sqlite3
+from .lifecycle import data_lock
+from . import deletions
 
 
 @contextmanager
@@ -12,11 +14,12 @@ def connection(path, writable=False):
     path = Path(path).resolve(strict=True)
     if path.stat().st_mode & 0o077:
         raise ValueError('Database must be private (0600); do not use a public export')
-    db = sqlite3.connect(path.as_uri() + ('?mode=rw' if writable else '?mode=ro'), uri=True)
-    try:
-        with db: yield db
-    finally:
-        db.close()
+    with data_lock(path.parent) if writable else nullcontext():
+        db = sqlite3.connect(path.as_uri() + ('?mode=rw' if writable else '?mode=ro'), uri=True)
+        try:
+            with db: yield db
+        finally:
+            db.close()
 
 
 def metrics(path):
@@ -42,8 +45,14 @@ def change(path, feedback_id, status=None):
             if status not in {'new', 'triaged', 'resolved', 'rejected'}: raise ValueError('Invalid status')
             count = db.execute('UPDATE feedback SET status=?,updated_at=? WHERE id=?', (status, dt.datetime.now(dt.timezone.utc).isoformat(), feedback_id)).rowcount
         else:
+            deletions.initialize(db)
+            row = db.execute('SELECT request_id FROM feedback WHERE id=?', (feedback_id,)).fetchone()
+            if row:
+                db.execute('INSERT INTO deletions(feedback_id,request_id,deleted_at) VALUES (?,?,?)', (feedback_id, row[0], dt.datetime.now(dt.timezone.utc).isoformat()))
             count = db.execute('DELETE FROM feedback WHERE id=?', (feedback_id,)).rowcount
-        db.commit(); db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+        db.commit()
+        if status is None: deletions.export(db, Path(path).parent)
+        db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
     return {'changed': count}
 
 
