@@ -1,7 +1,7 @@
 # REVIEW TEMPLATE ONLY: merge blocks with existing production TLS/static/CSP config.
 # Requires Caddy >=2.8. No access log; never enable header/body/IP debug logging.
 # Confirm Cloudflare Pseudo IPv4 is OFF (no overwrite) and no Worker rewrites the
-# client header on this route. Refresh official ranges before approved activation:
+# client header on this route; Remove visitor IP transform must be OFF. Refresh official ranges before approved activation:
 # https://www.cloudflare.com/ips-v4/ https://www.cloudflare.com/ips-v6/
 {
     servers {
@@ -11,6 +11,9 @@
     }
 }
 shiye.app {
+    # Existing site access logging may stay on; exclude all API attempts,
+    # including rejected methods, suffixes and query strings.
+    log_skip /api/v1/*
     @pb1 {
         path /api/v1/feedback /api/v1/events /api/v1/download-clicks
         method POST OPTIONS
