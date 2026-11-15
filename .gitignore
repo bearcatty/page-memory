@@ -20,3 +20,5 @@ operators.json
 instance.key
 
 dist-pb1/
+deletion-ledger.json
+*.gpg

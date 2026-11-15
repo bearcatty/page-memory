@@ -21,6 +21,8 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run check
       - run: npm test
+      - name: Require real GnuPG backup drill (no missing-tool skip)
+        run: gpg --version
       - run: python3 -m unittest discover -s beta_service/tests -p 'test_*.py' -v
       - run: python3 -m unittest discover -s ops/shiye -p 'test_*.py' -v
       - run: bash -n scripts/deploy-site.sh ops/shiye/deploy-entry

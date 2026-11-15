@@ -48,11 +48,7 @@ function render({route="",title,description,content,noindex=false}) {
   // Supports subpath staging (e.g. GitHub Pages) while the canonical production URL stays shiye.app.
   return base === "/" ? html : html.replace(/\b(href|src)="\/(?!\/)/g, `$1="${base}`);
 }
-const pages = [{route:"",title:"读过的好内容，不必再靠记性",description:"授权一次，拾页自动留住浏览过的网页正文。按关键词与访问时间找回内容，回顾昨日阅读；本机保存，无需账号。",content:await readFile(resolve(root,"index.html"),"utf8")},...subpages({version,packageName,checksum,storeUrl:config.chromeStoreUrl,feedbackUrl})];
-if (profile.enabled) {
-  const migration = '<aside class="shell document-page"><h2>已有本机记录？请先备份</h2><p>此公开体验包使用固定安装身份。旧版用户请先在原插件导出 JSON 备份，再安装并导入此包；确认记录完整前请保留原插件。设置与权限需要重新选择。不同浏览器资料之间仍各自保存，不会自动同步。</p></aside>';
-  for (const route of ['download','help']) pages.find(page => page.route === route).content += migration;
-}
+const pages = [{route:"",title:"读过的好内容，不必再靠记性",description:"授权一次，拾页自动留住浏览过的网页正文。按关键词与访问时间找回内容，回顾昨日阅读；本机保存，无需账号。",content:await readFile(resolve(root,"index.html"),"utf8")},...subpages({version,packageName,checksum,storeUrl:config.chromeStoreUrl,feedbackUrl,publicUnpackedId:profile.enabled ? profile.extensionId : ""})];
 pages.push(feedbackPage(betaBase));
 pages.find(page => page.route === "download").content += downloadConsent;
 let privacy = await readFile(resolve(root,"privacy.html"),"utf8");

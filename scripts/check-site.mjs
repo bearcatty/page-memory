@@ -80,6 +80,14 @@ assert.ok(!zipManifest.host_permissions?.length && !zipManifest.content_scripts?
 assert.equal(descriptor.statisticsDefault,false);
 assert.equal(descriptor.profile,buildProfile().name);
 if(buildProfile().enabled){
+ const downloadPage=await readFile(resolve(root,'download/index.html'),'utf8');
+ const helpPage=await readFile(resolve(root,'help/index.html'),'utf8');
+ assert.doesNotMatch(downloadPage,/<h3>已经安装？<\/h3>/,'Public new-identity migration must not inherit generic in-place update');
+ const migration=downloadPage.split('id="migrate-old-install"')[1]?.split('id="update-public-install"')[0];
+ assert.ok(migration && migration.indexOf('导出 JSON')<migration.indexOf('独立的新文件夹') && migration.indexOf('独立的新文件夹')<migration.indexOf('导入备份') && migration.indexOf('导入备份')<migration.indexOf('确认导入完整后再停用'));
+ assert.match(migration,/保留原插件和原文件夹/);
+ assert.ok(downloadPage.split('id="update-public-install"')[1].includes(buildProfile().extensionId));
+ assert.match(helpPage,/href="\/download\/#migrate-old-install"/);
  assert.equal(zipManifest.key,buildProfile().key);
  assert.equal(descriptor.extensionId,buildProfile().extensionId);
  assert.equal(descriptor.extensionApiBase,'https://shiye.app');
@@ -87,6 +95,9 @@ if(buildProfile().enabled){
  assert.match(zipConfig,/BETA_API_BASE = "https:\/\/shiye\.app"/);
  assert.match(await readFile(resolve(root,'feedback/index.html'),'utf8'),/data-api-base="\/api\/v1"/);
 }else{
+ const downloadPage=await readFile(resolve(root,'download/index.html'),'utf8');
+ assert.doesNotMatch(downloadPage,/id="migrate-old-install"|id="update-public-install"/);
+ assert.match(downloadPage,/保留原先加载的扩展文件夹路径/);
  assert.equal(descriptor.extensionApiBase,'');
  assert.match(zipConfig,/BETA_API_BASE = ""/);
 }

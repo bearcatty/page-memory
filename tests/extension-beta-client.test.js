@@ -77,3 +77,14 @@ test("Consent and queue cannot transfer to a different configured service origin
  const other=createBetaClient({storage:h.storage,base:"https://another.example.test",version:"0.4.0",fetcher:async()=>{throw new Error("must not send");},permission:async()=>true});
  assert.equal((await other.status()).consent,false);assert.equal((await other.status()).queued,0);await other.flush();
 });
+
+test("Deleted feedback 410 is permanent and never queued for background retry",async()=>{
+ const h=harness({network:async()=>({ok:false,status:410,headers:{get:()=>null}})});
+ await assert.rejects(()=>h.client.submitFeedback({category:"problem",message:"Synthetic deleted report"}),error=>error.retryable===false);
+ assert.equal(h.calls.length,1);assert.equal(h.values.betaFeedbackReceipt,undefined);
+ assert.ok(h.values.betaFeedbackDraft.payload.request_id);
+ await h.client.flush();
+ const restarted=createBetaClient({storage:h.storage,fetcher:async()=>{throw new Error('Unexpected retry');},base:"https://api.example.test",version:"0.4.0",permission:async()=>true});
+ await restarted.flush();assert.equal(h.calls.length,1);
+ await restarted.clearDraft();assert.equal(h.values.betaFeedbackDraft,undefined);
+});

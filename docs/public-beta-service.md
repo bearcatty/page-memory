@@ -74,3 +74,5 @@ smoke只启动回环Python/无头Chrome/临时合成数据，阻断非回环浏�
 只收上述字段，可选board_url仅https且不含账号/查询/fragment，供管理员点击其明确维护的内部看板，不自动连接；board_ref只是受控相对文档引用。时间须带时区，里程碑最多12个、name≤120、status限planned/in_progress/blocked/done，目标≤500、维护来源≤80。不将任何进展JSON复制到dist；生产导入、维护人和远程访问留具体评审。
 
 IDEM-EDGE修复：所有成功确认的event_id（含仅语义去重的duplicates）在指标库event_receipts记录payload摘要及接收时刻，与计数同事务。改变实例/类型/版本/平台重用已确认ID均409；同内容重试不增计数。该账表最多10万条，同90天保留/目录配额，满额503回滚整批；不保存原始实例或PII。旧本地库可从events回填已计数ID，旧版本未曾保存的语义去重ID无法追溯恢复；本服务尚未生产启用。公开v1字段/客户端配置不变。
+
+本地备份/删除留账切片已实现，运行、演练和真实异机边界见[public-beta-backup.md](public-beta-backup.md)。这是可审本地能力，不取代生产来源代理/目标密钥/外部持久化收据与恢复验收。

@@ -9,8 +9,9 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
-import threading
 import uuid
+from .lifecycle import data_lock
+from . import deletions
 
 VERSIONS = {'0.3.2', '0.4.0'}
 EVENTS = {'consent_enabled', 'history_mode_enabled'}
@@ -64,7 +65,11 @@ class Store:
         self.directory = Path(directory).resolve()
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.directory.chmod(0o700)
-        self.lock = threading.RLock()
+        self.lock = data_lock(self.directory)
+        with self.lock:
+            self._initialize()
+
+    def _initialize(self):
         key_path = self.directory / 'instance.key'
         try:
             fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -89,6 +94,7 @@ class Store:
             if 'note' not in columns: db.execute("ALTER TABLE feedback ADD COLUMN note TEXT NOT NULL DEFAULT ''")
             if 'updated_at' not in columns: db.execute('ALTER TABLE feedback ADD COLUMN updated_at TEXT')
             db.execute('UPDATE feedback SET updated_at=created_at WHERE updated_at IS NULL')
+            deletions.initialize(db)
         with self.connect('metrics') as db:
             db.execute('CREATE TABLE IF NOT EXISTS events (event_id TEXT PRIMARY KEY, instance_hash TEXT NOT NULL, name TEXT NOT NULL, version TEXT NOT NULL, platform TEXT, created_at TEXT NOT NULL, payload_hash TEXT NOT NULL, UNIQUE(instance_hash,name))')
             db.execute('CREATE TABLE IF NOT EXISTS clicks (click_id TEXT PRIMARY KEY, version TEXT NOT NULL, created_at TEXT NOT NULL)')
@@ -99,6 +105,12 @@ class Store:
 
     @contextmanager
     def connect(self, name):
+        with self.lock:
+            with self._connection(name) as db:
+                yield db
+
+    @contextmanager
+    def _connection(self, name):
         db = sqlite3.connect(self.directory / f'{name}.sqlite3', timeout=3)
         db.row_factory = sqlite3.Row
         db.execute('PRAGMA journal_mode=WAL')
@@ -138,6 +150,8 @@ class Store:
         hashed = fingerprint(clean)
         with self.lock, self.connect('feedback') as db:
             db.execute('BEGIN IMMEDIATE')
+            if db.execute('SELECT 1 FROM deletions WHERE request_id=?', (data['request_id'],)).fetchone():
+                raise Rejected('feedback_deleted', 410)
             old = db.execute('SELECT id,payload_hash FROM feedback WHERE request_id=?', (data['request_id'],)).fetchone()
             if old:
                 if old['payload_hash'] != hashed: raise Rejected('idempotency_conflict', 409)
@@ -195,6 +209,9 @@ class Store:
                 with self.connect(name) as db:
                     db.execute('PRAGMA secure_delete=ON')
                     for table in tables: db.execute(f'DELETE FROM {table} WHERE created_at < ?', (cutoff,))
+                    if name == 'feedback':
+                        db.execute('DELETE FROM deletions WHERE deleted_at < ?', (cutoff,))
                     db.commit()
+                    if name == 'feedback': deletions.export(db, self.directory)
                     # Scrub deleted SQLite cells; historical backups have separate retention.
                     db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
