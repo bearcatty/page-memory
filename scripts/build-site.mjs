@@ -26,12 +26,13 @@ await cp(resolve(root, "extension/icons/icon48.png"), resolve(output, "assets/fa
 await mkdir(resolve(output,"downloads"), {recursive:true});
 await cp(archive,resolve(output,"downloads",packageName));
 await writeFile(resolve(output,"downloads",`${packageName}.sha256`), `${checksum}  ${packageName}\n`);
+const feedbackUrl = `mailto:bearcatty@gmail.com?subject=${encodeURIComponent("拾页用户反馈")}`;
 const escape = (s) => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function header(route) {
-  const items = [["", "产品介绍", "/"], ["demo","功能演示","/demo/"],["download","下载","/download/"],["help","帮助","/help/"]];
+  const items = [["", "产品介绍", "/"], ["demo","功能演示","/demo/"],["download","下载","/download/"],["help","帮助","/help/"],["feedback","用户反馈",feedbackUrl]];
   return `<a class="skip-link" href="#main">跳到正文</a><header class="site-header"><div class="header-inner shell"><a class="brand" href="/" aria-label="拾页首页"><span class="brand-mark">拾</span><span class="brand-name">拾页<small>SHIYE · PAGE MEMORY</small></span></a><nav class="site-nav" aria-label="网站导航"><button class="menu-button" type="button" popovertarget="site-menu" popovertargetaction="toggle" aria-controls="site-menu" aria-expanded="false">菜单 ☰</button><ul id="site-menu" class="site-menu" popover="auto">${items.map(([id,label,path])=>`<li><a href="${path}"${id===route?' aria-current="page"':""}>${label}</a></li>`).join("")}</ul></nav><div class="header-actions"><a href="/app/">我的知识库</a><a class="button primary" href="/download/">开始使用 ↗</a></div></div></header>`;
 }
-const footer = `<footer class="site-footer"><div class="shell"><div class="footer-main"><div><a class="brand" href="/"><span class="brand-mark">拾</span><span class="brand-name">拾页<small>SHIYE · PAGE MEMORY</small></span></a><p>拾起读过的每一页，让灵感有处可寻。</p></div><div class="footer-links"><div><strong>产品</strong><a href="/download/">下载与安装</a><a href="/demo/">功能演示</a><a href="/app/">我的知识库</a></div><div><strong>支持</strong><a href="/help/">使用帮助</a></div><div><strong>关于</strong><a href="/privacy/">隐私政策</a></div></div></div><div class="footer-bottom"><span>© ${new Date().getFullYear()} 拾页 · SHIYE</span><span>本机记忆，由你掌控。</span></div></div></footer>`;
+const footer = `<footer class="site-footer"><div class="shell"><div class="footer-main"><div><a class="brand" href="/"><span class="brand-mark">拾</span><span class="brand-name">拾页<small>SHIYE · PAGE MEMORY</small></span></a><p>拾起读过的每一页，让灵感有处可寻。</p></div><div class="footer-links"><div><strong>产品</strong><a href="/download/">下载与安装</a><a href="/demo/">功能演示</a><a href="/app/">我的知识库</a></div><div><strong>支持</strong><a href="/help/">使用帮助</a><a href="${feedbackUrl}">用户反馈 ↗</a></div><div><strong>关于</strong><a href="/privacy/">隐私政策</a></div></div></div><div class="footer-bottom"><span>© ${new Date().getFullYear()} 拾页 · SHIYE</span><span>本机记忆，由你掌控。</span></div></div></footer>`;
 function render({route="",title,description,content,noindex=false}) {
   const canonical = `${config.domain}${route && route!=="404" ? `/${route}/` : "/"}`;
   const structured = !route ? `<script type="application/ld+json">${JSON.stringify({"@context":"https://schema.org","@type":"SoftwareApplication",name:"拾页 · 浏览记忆",url:config.domain,applicationCategory:"ProductivityApplication",operatingSystem:"Chrome",description,softwareVersion:version})}</script>` : "";
@@ -41,7 +42,7 @@ function render({route="",title,description,content,noindex=false}) {
   // Supports subpath staging (e.g. GitHub Pages) while the canonical production URL stays shiye.app.
   return base === "/" ? html : html.replace(/\b(href|src)="\/(?!\/)/g, `$1="${base}`);
 }
-const pages = [{route:"",title:"读过的好内容，不必再靠记性",description:"授权一次，拾页自动留住浏览过的网页正文。按关键词与访问时间找回内容，回顾昨日阅读；本机保存，无需账号。",content:await readFile(resolve(root,"index.html"),"utf8")},...subpages({version,packageName,checksum,storeUrl:config.chromeStoreUrl})];
+const pages = [{route:"",title:"读过的好内容，不必再靠记性",description:"授权一次，拾页自动留住浏览过的网页正文。按关键词与访问时间找回内容，回顾昨日阅读；本机保存，无需账号。",content:await readFile(resolve(root,"index.html"),"utf8")},...subpages({version,packageName,checksum,storeUrl:config.chromeStoreUrl,feedbackUrl})];
 let privacy = await readFile(resolve(root,"privacy.html"),"utf8");
 const analyticsNotice = analytics.enabled
   ? `<h2>官网访问统计</h2><p>shiye.app 的产品首页、下载、帮助与隐私说明页使用 Cloudflare Web Analytics 了解页面访问与性能。访问这些页面时，浏览器会向 Cloudflare 发送相应统计数据。统计代码不添加到在线演示工作区、知识库入口或扩展页面，不读取扩展内保存的正文、搜索词或私人网页地址。网站访问统计与插件的本机存档是不同的数据处理流程。</p><p>可参阅 <a href="https://developers.cloudflare.com/web-analytics/about/" target="_blank" rel="noopener noreferrer">Cloudflare Web Analytics 说明</a>。浏览器拦截统计脚本时仍可正常浏览本站。</p>`

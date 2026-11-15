@@ -119,4 +119,4 @@ npm run package       # 产出 artifacts/page-memory-*.zip（勿把 zip 提交�
 - /app/ 当前是本机扩展入口指引，/demo/ 仅示例。官网不能宣称已同步或读取扩展私有IndexedDB。
 - 域名与真实商店链接集中在 website/config.json。网站修改后运行 build:site、check:site 与既有 npm test/check；不改扩展行为无需重复smoke。
 
-- 官网不公开 GitHub/Issues/仓库地址或更新记录；站内反馈留到二期账号系统。check:site 对公开产物执行仓库地址回归检查。
+- 官网不公开 GitHub/Issues/仓库地址或更新记录；现提供用户明确指定的反馈邮箱 bearcatty@gmail.com（mailto 入口）；站内表单收集留到后续。check:site 对公开产物执行仓库地址回归检查。

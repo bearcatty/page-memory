@@ -16,7 +16,9 @@ const base=homepage.match(/href="([^" ]*)assets\/site\.css"/)?.[1] || "/";
 for(const file of all.filter(path=>path.endsWith(".js"))) execFileSync(process.execPath,["--check",file]);
 for (const file of all.filter(path=>[".html", ".js", ".json", ".xml", ".txt"].includes(extname(path)))) {
   const content=await readFile(file,"utf8");
-  assert.doesNotMatch(content,/bearcatty|github\.com|github\.io|cdn\.jsdelivr\.net\/gh\//i, `${file}: public repository information exposed`);
+  // The explicitly requested feedback mailbox is public; repository identity remains forbidden.
+  const publicContent = content.replaceAll("bearcatty@gmail.com", "feedback-mailbox");
+  assert.doesNotMatch(publicContent,/bearcatty|github\.com|github\.io|cdn\.jsdelivr\.net\/gh\//i, `${file}: public repository information exposed`);
   assert.doesNotMatch(content,/href=["'][^"']*(?:changelog|issues)/i, `${file}: removed public navigation exposed`);
 }
 assert.ok(!all.some(path=>path.startsWith(resolve(root,"changelog")+"/")),"Removed changelog is still published");
@@ -47,6 +49,10 @@ assert.match(await readFile(resolve(root,"downloads",`${archive}.sha256`),"utf8"
 assert.match(await readFile(resolve(root,"index.html"),"utf8"),/不必再靠/);
 assert.doesNotMatch(await readFile(resolve(root,"index.html"),"utf8"),/http-equiv="refresh"/);
 assert.match(await readFile(resolve(root,"app/index.html"),"utf8"),/点击浏览器右上角/);
+assert.match(homepage, /href="mailto:bearcatty@gmail\.com\?subject=/, "Missing feedback email entry");
+const help = await readFile(resolve(root,"help/index.html"),"utf8");
+assert.match(help, /id="feedback"/);
+assert.match(help, /确认内容后发送/);
 const analyticsEnabled=homepage.includes('data-hostname="shiye.app"');
 const policyHeaders=await readFile(resolve(root,"_headers"),"utf8");
 const htaccess=await readFile(resolve(root,".htaccess"),"utf8");
