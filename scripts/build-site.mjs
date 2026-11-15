@@ -58,7 +58,7 @@ for (const page of pages) {
 await cp(resolve(output,"privacy/index.html"),resolve(output,"privacy.html"));
 const demoRoot = resolve(output,"demo/workspace");
 await mkdir(demoRoot,{recursive:true});
-for (const file of ["app.html","app.css","app.js","core.js","db.js","demo.js","search-worker.js"]) {
+for (const file of ["app.html","app.css","app.js","core.js","db.js","demo.js","search-worker.js","tab-memory.js"]) {
   await access(resolve(root,"extension",file));
   let content=await readFile(resolve(root,"extension",file),"utf8");
   if (file==="app.html") content=content.replace('<head>','<head>\n<meta name="robots" content="noindex,nofollow">');

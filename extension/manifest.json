@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "拾页 · 浏览记忆",
-  "version": "0.3.2",
-  "description": "默认点击插件保存当前页；也可自行开启全站自动记录。正文只保存在本机。",
+  "version": "0.4.0",
+  "description": "主动开启历史标签，关后找回未读链接；可单独授权前台正文保存。数据仅存本机。",
   "minimum_chrome_version": "120",
   "permissions": [
     "storage",

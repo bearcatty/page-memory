@@ -13,6 +13,7 @@ async function refresh() {
   $("mode-copy").textContent = hostGranted
     ? config.paused ? "网站权限已授予，保存仍暂停。点击「继续保存」后才会自动记录。" : "授权已生效。前台打开网页后自动留住正文；可暂停、排除网站或关闭此权限。"
     : config.paused ? "点击保存已暂停。授予网站权限也会保留暂停；点击「继续保存」才恢复。" : "授权一次，以后浏览时自动保存。不开启也可点击保存当前页，内容始终留在本机。";
+  $("history-mode-copy").textContent = config.tabMemoryEnabled ? config.paused ? "历史标签已开启，当前随全局暂停" : "历史标签已开启 · 仅链接元数据，本机保存" : "历史标签默认关闭，可单独开启；不需要全站正文授权";
   $("total").textContent = pages.length;
   $("today").textContent = pages.filter((r) => visitedOn(r, localDateKey())).length;
   $("pause").textContent = config.paused ? "继续保存" : "暂停保存";
@@ -50,6 +51,7 @@ async function saveCurrent() {
 }
 $("save").onclick = () => void perform(saveCurrent);
 $("open").onclick = () => void perform(async () => { await chrome.tabs.create({url: chrome.runtime.getURL("app.html")}); window.close(); });
+$("history").onclick = () => void perform(async () => { await chrome.tabs.create({url: chrome.runtime.getURL("app.html#tabs")}); window.close(); });
 $("pause").onclick = () => void perform(async () => { await chrome.storage.local.set({settings: {...config, paused: !config.paused}}); await refresh(); });
 $("grant").onclick = () => {
   // Start permission request synchronously inside the user's click.

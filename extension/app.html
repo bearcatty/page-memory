@@ -13,6 +13,7 @@
     <p class="nav-caption">我的知识库</p>
     <nav aria-label="内容导航">
       <button class="nav-item active" data-view="all"><span>▦</span>全部内容<em id="all-count">0</em></button>
+      <button class="nav-item" data-view="tabs"><span>▱</span>历史标签<em id="tabs-count">0</em></button>
       <button class="nav-item" data-view="yesterday"><span>◷</span>昨日回顾<em id="yesterday-count">0</em></button>
       <button class="nav-item" data-view="starred"><span>☆</span>长期保留<em id="starred-count">0</em></button>
       <button class="nav-item" data-view="archive"><span>▤</span>已归档<em id="archive-count">0</em></button>
@@ -34,10 +35,11 @@
         <ol><li><strong>1</strong><span>授权自动记录<small>仅在你确认后申请网站权限</small></span></li><li><strong>2</strong><span>照常阅读网页<small>在前台停留片刻，自动留下正文</small></span></li><li><strong>3</strong><span>用内容找回<small>输入关键词，查看正文与访问时间</small></span></li></ol>
         <div class="onboarding-actions"><button id="enable-auto" class="primary-button">开启所有网站自动记录</button><button id="keep-manual" class="text-button">先用点击保存</button></div><p class="onboarding-note">邮件、支付、内部系统等敏感网站建议先在「设置与数据」中排除。页面已展示的私人内容可能被保存。</p>
       </section>
+      <section id="tab-memory-panel" class="tab-memory-panel" hidden aria-labelledby="tab-memory-title"><h2 id="tab-memory-title">放心关掉，稍后找回</h2><p id="tab-memory-copy"></p><p>只在本机保存 URL、标题、打开时间及可靠父标签来源。后台标签不会被激活或提取正文；待处理由你明确标记，重新打开不等于已读。首次开启时已有标签只知收下时间，不能还原之前何时打开；不会找回安装前已关闭的历史。</p><div class="actions"><button id="enable-tab-memory" class="primary-button">开启历史标签并收下当前标签</button><button id="disable-tab-memory" class="secondary-button" hidden>关闭历史标签记录</button><button id="collect-open-tabs" class="secondary-button" hidden>重新收下当前标签（含已删除）</button></div><p id="tab-memory-error" role="status" hidden></p></section>
       <section id="digest" class="digest" hidden></section>
       <div class="toolbar">
         <label class="search-box"><span aria-hidden="true">⌕</span><input id="search" type="search" aria-label="搜索标题、摘要、正文和标签" placeholder="搜索标题、正文或记得的关键词…" autocomplete="off"><kbd>⌘ K</kbd></label>
-        <button id="filter-btn" class="secondary-button" aria-expanded="false" aria-controls="date-filters">☷ 时间筛选</button>
+        <label id="tab-status-control" hidden>处理状态 <select id="tab-status"><option value="all">全部</option><option value="pending">待处理</option><option value="done">已处理</option></select></label><button id="filter-btn" class="secondary-button" aria-expanded="false" aria-controls="date-filters">☷ 时间筛选</button>
         <label class="sort-control"><span class="sr-only">排序方式</span><select id="sort"><option value="recent">最近访问</option><option value="oldest">最早保存</option><option value="title">标题排序</option></select></label>
         <div class="view-toggle"><button id="grid-btn" class="selected" aria-label="卡片视图" aria-pressed="true">▦</button><button id="list-btn" aria-label="列表视图" aria-pressed="false">☰</button></div>
       </div>
@@ -56,6 +58,7 @@
     <div class="reader-body">
       <div id="reader-meta" class="reader-meta"></div><h2 id="reader-title"></h2>
       <div class="reader-links"><a id="original-link" target="_blank" rel="noopener noreferrer">打开原网页 ↗</a><span id="reader-status"></span></div>
+      <div id="reader-tab-memory" class="reader-tab-memory" hidden></div>
       <section class="summary-box"><p>✦ 正文摘录 <small>本地提炼 · 来源可查</small></p><div id="reader-summary"></div></section>
       <div class="tag-editor"><label for="tag-input">自定义标签</label><input id="tag-input" placeholder="例如：待实践, 灵感"><button id="save-tags" class="secondary-button">保存标签</button><small id="tag-draft-status" hidden>有未保存的标签</small></div>
       <div class="reader-tabs"><button id="body-tab" class="active">正文存档</button><button id="visits-tab">访问记录</button></div>
@@ -65,9 +68,10 @@
   </dialog>
   <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
     <div class="dialog-heading"><div><p class="eyebrow">MAKE IT YOURS</p><h2 id="settings-title">设置与数据</h2></div><button id="settings-close" aria-label="关闭设置">×</button></div>
+    <section class="auto-mode-setting"><strong>历史标签</strong><p id="settings-tab-copy"></p><button id="settings-open-tabs" type="button" class="secondary-button">管理历史标签 →</button></section>
     <section class="auto-mode-setting"><strong id="settings-mode">正在读取采集模式</strong><p id="settings-mode-copy"></p><button id="settings-enable-auto" type="button" class="primary-button" hidden>开启所有网站自动记录</button><button id="settings-disable-auto" type="button" class="secondary-button" hidden>关闭全站自动记录</button></section>
     <form id="settings-form">
-      <div class="setting-row"><div><strong>允许保存网页</strong><p>关闭后暂停所有采集。恢复保存不会自动取得网站权限。</p></div><input type="checkbox" id="enabled" role="switch" aria-label="允许保存网页"></div>
+      <div class="setting-row"><div><strong>允许保存网页</strong><p>关闭后暂停正文与历史标签两种保存。恢复保存不会自动取得网站权限。</p></div><input type="checkbox" id="enabled" role="switch" aria-label="允许保存网页"></div>
       <div class="setting-row"><div><strong>昨日回顾提醒</strong><p>浏览器运行时，上午 9 点后检查并提醒一次。</p></div><input type="checkbox" id="reminder" role="switch" aria-label="昨日回顾提醒"></div>
       <label class="setting-field">自动保存前的等待时间<select id="capture-delay"><option value="1">1 秒 · 快速留下</option><option value="2">2 秒 · 打开即保存</option><option value="5">5 秒 · 减少误点</option><option value="15">15 秒 · 延长等待</option></select><small>等待时间只控制自动保存时机，不能确认你是否已经读完。</small></label>
       <label class="setting-field">不记录的网站<textarea id="excluded-domains" rows="4" placeholder="每行一个域名，例如 mail.google.com"></textarea><small>同时排除子域名。加入排除名单后停止采集；已有记录保留。</small></label>
@@ -75,7 +79,7 @@
       <button class="primary-button" type="submit">保存设置</button>
     </form>
     <div class="data-actions"><div><strong>你的数据，随时带走</strong><p id="storage-info"></p></div><button id="export-btn" class="secondary-button">导出 JSON</button><button id="import-btn" class="secondary-button">导入 JSON</button><input type="file" id="import-file" accept=".json,application/json" hidden></div>
-    <section class="clear-data"><strong>删除记录</strong><p>删除单条内容后，自动浏览不会再保存该网址；你仍可通过插件明确手动保存。清空知识库会同时暂停采集。</p><button id="clear-library" class="danger-button" type="button">清空知识库并暂停保存</button></section>
+    <section class="clear-data"><strong>删除记录</strong><p>删除后保留最小 URL 停止记录标记，正文与历史标签都不会自动回填。可通过手动保存或明确重新收下恢复。清空也保留这些停止标记并暂停两种保存。</p><button id="clear-library" class="danger-button" type="button">清空知识库并暂停保存</button></section>
     <p class="settings-footnote">本版本使用本地正文提炼与关键词模糊匹配，尚未接入大模型摘要、语义向量检索或跨设备同步。</p>
   </dialog>
   <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title"><h2 id="confirm-title">删除这条记录？</h2><p id="confirm-copy">正文、摘要与访问记录将从本机移除，自动浏览不会重新保存这个网址。需要时可点击插件手动保存。</p><div><button id="cancel-delete" class="secondary-button">取消</button><button id="confirm-delete" class="danger-button">确认删除</button></div></dialog>

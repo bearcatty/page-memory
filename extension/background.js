@@ -1,5 +1,7 @@
 import {DEFAULT_SETTINGS, canonicalUrl, isExcluded, mergeCapture, yesterdayKey, visitedOn} from "./core.js";
-import {allPages, mutatePage, deleteAllPages} from "./db.js";
+import {allPages, mutatePage, deleteAllPages, saveTabMetadata} from "./db.js";
+
+import {safeTabUrl, tabObservation} from "./tab-memory.js";
 
 const HOST_ORIGINS = ["http://*/*", "https://*/*"];
 const manualRequests = new Map();
@@ -93,6 +95,45 @@ async function receiveCapture(payload, sender) {
   return {ok: true, saved: true, id: record.id, captureStatus: record.captureStatus};
 }
 
+function tabMemoryError(error) {
+  console.error("Tab memory:", error);
+  void chrome.storage.local.set({tabMemoryError: "历史标签保存失败，请检查存储空间并重新收下当前标签。"});
+}
+async function observeTab(tab, info = {}, explicit = false) {
+  const config = await settings();
+  if (!config.tabMemoryEnabled || config.paused || clearing || !Number.isInteger(tab?.id) || tab.incognito) return false;
+  const url = safeTabUrl(tab.pendingUrl || tab.url);
+  if (!url || isExcluded(url, config.excludedDomains)) return false;
+  const key = `tab-memory:${tab.id}`;
+  const previous = (await chrome.storage.session.get(key))[key];
+  let source = previous?.source || null;
+  if (!previous && Number.isInteger(tab.openerTabId)) {
+    try {
+      const opener = await chrome.tabs.get(tab.openerTabId);
+      const sourceUrl = safeTabUrl(opener.url);
+      if (sourceUrl && !opener.incognito && !isExcluded(sourceUrl, config.excludedDomains)) source = {url: sourceUrl, title: (opener.title || "").slice(0, 500), kind: "opener"};
+    } catch { /* Missing/closed opener: source remains unknown. */ }
+  }
+  const observation = tabObservation(previous, tab, info, {url, source, explicit, eventId: crypto.randomUUID(), now: Date.now()});
+  const next = observation.state;
+  if (observation.deferred) { await chrome.storage.session.set({[key]: next}); return false; }
+  const {newOpen, from} = observation;
+  const saved = await saveTabMetadata({...next, newOpen}, {from, explicit});
+  await chrome.storage.session.set({[key]: next});
+  if (saved) {
+    chrome.runtime.sendMessage({type: "PAGE_SAVED", id: saved.id}).catch(() => {});
+    return true;
+  }
+  return false;
+}
+async function collectOpenTabs(explicit = false) {
+  const config = await settings();
+  if (!config.tabMemoryEnabled || config.paused) return {ok: true, count: 0, paused: config.paused};
+  let count = 0;
+  for (const tab of await chrome.tabs.query({})) if (await observeTab(tab, {snapshot: true}, explicit)) count++;
+  return {ok: true, count};
+}
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (!message || typeof message.type !== "string") return;
   const task = async () => {
@@ -102,6 +143,18 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return {ok: true, auto: !clearing && !config.paused && !isExcluded(sender.url || "", config.excludedDomains) && await hasHostAccess()};
     }
     if (!internal(sender)) throw new Error("仅扩展页面可执行此操作");
+    if (message.type === "SET_TAB_MEMORY") return serializeWrite(async () => {
+      if (typeof message.enabled !== "boolean") throw new Error("无效的历史标签设置");
+      await chrome.storage.local.set({settings: {...await settings(), tabMemoryEnabled: message.enabled}, tabMemoryError: ""});
+      return message.enabled ? collectOpenTabs(false) : {ok: true, count: 0};
+    });
+    if (message.type === "COLLECT_OPEN_TABS") return serializeWrite(() => collectOpenTabs(message.restoreDeleted === true));
+    if (message.type === "OPEN_SAVED_TAB") {
+      const saved = (await allPages()).find((page) => page.id === message.id);
+      if (!saved || !safeTabUrl(saved.url)) throw new Error("记录已删除或网址不可打开");
+      await chrome.tabs.create({url: saved.url});
+      return {ok: true};
+    }
     if (message.type === "CAPTURE_ACTIVE_TAB") return captureActiveTab();
     if (message.type === "HOST_ACCESS_STATUS") return {ok: true, granted: await hasHostAccess()};
     // permissions.request is issued directly by a click in popup/app so the user gesture is preserved.
@@ -131,17 +184,26 @@ chrome.runtime.onInstalled.addListener(async ({reason}) => {
 chrome.runtime.onStartup.addListener(async () => {
   await chrome.alarms.create("daily-review", {periodInMinutes: 60});
   await badge(); await injectActiveTabs(); await dailyReview();
+  void serializeWrite(() => collectOpenTabs()).catch(tabMemoryError);
 });
 chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   if (info.status === "loading") activeDocuments.delete(tabId);
+  if (info.url || info.title || info.status) void serializeWrite(() => observeTab(tab, info)).catch(tabMemoryError);
   if (info.status === "complete" && tab.active) hasHostAccess().then((auto) => { if (auto) void injectCapture(tab); });
 });
-chrome.tabs.onRemoved.addListener((tabId) => activeDocuments.delete(tabId));
+chrome.tabs.onCreated.addListener((tab) => { void serializeWrite(() => observeTab(tab)).catch(tabMemoryError); });
+chrome.tabs.onRemoved.addListener((tabId) => {
+  activeDocuments.delete(tabId);
+  void serializeWrite(async () => { await chrome.storage.session.remove(`tab-memory:${tabId}`); }).catch(tabMemoryError);
+});
 chrome.tabs.onActivated.addListener(({tabId}) => {
   hasHostAccess().then(async (auto) => { if (auto) await injectCapture(await chrome.tabs.get(tabId)); }).catch(() => {});
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.settings) { void badge(); void injectActiveTabs(); }
+  if (area === "local" && changes.settings) {
+    void badge(); void injectActiveTabs();
+    if (changes.settings.oldValue?.paused && !changes.settings.newValue?.paused) void serializeWrite(() => collectOpenTabs()).catch(tabMemoryError);
+  }
 });
 chrome.permissions.onAdded.addListener(() => { void badge(); void injectActiveTabs(); });
 async function notifyModes() {

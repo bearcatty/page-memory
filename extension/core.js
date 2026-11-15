@@ -1,5 +1,6 @@
 export const DEFAULT_SETTINGS = Object.freeze({
   paused: false,
+  tabMemoryEnabled: false,
   captureDelay: 2,
   reminder: true,
   excludedDomains: ["mail.google.com", "outlook.live.com", "outlook.office.com"],
@@ -171,6 +172,7 @@ export function mergeCapture(existing, capture, now = Date.now()) {
   const nextText = preserveBody ? existing.text : text;
   const nextDescription = capture.description || "";
   return {
+    ...(existing?.tabMemory ? {tabMemory: existing.tabMemory} : {}),
     id: canonicalUrl(capture.url),
     url: canonicalUrl(capture.url),
     title: keep("title", new URL(capture.url).hostname),
@@ -203,24 +205,25 @@ export function safeImage(raw) {
   } catch { return ""; }
 }
 
-export function filterRecords(records, {query = "", view = "all", topic = "", from = "", to = "", sort = "recent"} = {}) {
+export function filterRecords(records, {query = "", view = "all", topic = "", from = "", to = "", sort = "recent", tabStatus = "all"} = {}) {
   const yesterday = yesterdayKey();
   return records.map((record) => ({record, score: searchScore(record, query)}))
     .filter(({record: r, score}) => {
       if (!score) return false;
+      if (view === "tabs" && (!r.tabMemory || (tabStatus === "pending" && !r.tabMemory.pending) || (tabStatus === "done" && r.tabMemory.pending))) return false;
       if (view === "starred" && !r.starred) return false;
-      if (view === "archive" ? !r.archived : r.archived) return false;
+      if (view === "archive" ? !r.archived : view === "tabs" ? false : r.archived) return false;
       if (view === "yesterday" && !visitedOn(r, yesterday)) return false;
       if (topic && ![...(r.topics || []), ...(r.tags || [])].includes(topic)) return false;
       if (from || to) {
-        const dates = (r.visits || [r.lastVisited]).map(localDateKey);
+        const dates = (view === "tabs" ? [r.tabMemory.firstOpened, ...r.tabMemory.opens.map((item) => item.openedAt), r.tabMemory.lastOpened] : r.visits || [r.lastVisited]).map(localDateKey);
         if (!dates.some((date) => (!from || date >= from) && (!to || date <= to))) return false;
       }
       return true;
     }).sort((a, b) => {
       if (query && a.score !== b.score) return b.score - a.score;
-      if (sort === "oldest") return a.record.firstVisited - b.record.firstVisited;
+      if (sort === "oldest") return (view === "tabs" ? a.record.tabMemory.firstOpened - b.record.tabMemory.firstOpened : a.record.firstVisited - b.record.firstVisited);
       if (sort === "title") return a.record.title.localeCompare(b.record.title, "zh");
-      return b.record.lastVisited - a.record.lastVisited;
+      return view === "tabs" ? b.record.tabMemory.lastOpened - a.record.tabMemory.lastOpened : b.record.lastVisited - a.record.lastVisited;
     }).map(({record}) => record);
 }

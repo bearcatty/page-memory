@@ -1,6 +1,6 @@
 {
   "name": "chrome-memory",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Click to save the current page locally; optional all-site auto capture.",
@@ -10,6 +10,7 @@
     "preview": "node scripts/preview.mjs",
     "package": "node scripts/package.mjs",
     "smoke": "node scripts/smoke-extension.mjs",
+    "smoke:tabs": "node scripts/smoke-tab-memory.mjs",
     "benchmark": "node scripts/benchmark-search.mjs",
     "build:site": "node scripts/build-site.mjs",
     "preview:site": "npm run build:site && node scripts/preview-site.mjs",

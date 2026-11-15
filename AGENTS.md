@@ -7,7 +7,7 @@
 - Chrome MV3 扩展：把网页正文保存在**本机** IndexedDB，供搜索与回顾。
 - 仓库：https://github.com/bearcatty/page-memory
 - 本地路径常见为：`idea/chrome-memory/`（独立 git 仓库，不要提交到上层 `work/` 大仓库）
-- 当前版本以 `extension/manifest.json` 的 `version` 为准（现为 `0.3.1`）
+- 当前版本以 `extension/manifest.json` 的 `version` 为准（现为 `0.4.0`）
 
 ## 硬约束（合规 / 审核）
 
@@ -120,3 +120,12 @@ npm run package       # 产出 artifacts/page-memory-*.zip（勿把 zip 提交�
 - 域名与真实商店链接集中在 website/config.json。网站修改后运行 build:site、check:site 与既有 npm test/check；不改扩展行为无需重复smoke。
 
 - 官网不公开 GitHub/Issues/仓库地址或更新记录；现提供用户明确指定的反馈邮箱 bearcatty@gmail.com（mailto 入口）；站内表单收集留到后续。check:site 对公开产物执行仓库地址回归检查。
+
+## 0.4.0 历史标签模式
+
+- 默认关闭 `settings.tabMemoryEnabled`，由扩展页明确开启。仅消费已有 tabs 元数据（包括 pendingUrl、可靠 opener），不得加载/激活后台标签或借机注入正文；无新 host/history 权限。
+- 与 pages 按 canonicalUrl 共用记录，tabMemory 保存firstOpened/lastOpened/pending/openCount及最多32条opens线索，visits仍仅为正文采集访问，mergeCapture必须保留tabMemory，metadata不得降级正文与个人整理。
+- 标签生命周期状态存chrome.storage.session（跨worker暂停），不只靠内存；元数据写入与采集/CLEAR_LIBRARY共用后台队列，DB事务检查deleted。
+- 全局暂停/排除/隐身同样适用。删除和清空保留最小URL停止标记防回填，清空暂停两种保存；只有明确手动保存/导入/重新收下可恢复。关闭metadata不撤销正文授权。
+- JSON v2保留新元数据和处理状态，兼容v1且跳过已有记录；设置/权限不备份迁移。仍使用IDB v2，无破坏性schema变更。
+- 新风险验证：`HEADLESS=1 npm run smoke:tabs`；所有测试仅隔离headless，不回退有头。生产基线6658f332，当前只本地候选，任何push/merge均须另有明确发布授权。

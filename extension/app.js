@@ -1,5 +1,6 @@
 import {DEFAULT_SETTINGS, filterRecords, normalizeDomains, canonicalUrl, mergeCapture, yesterdayKey, visitedOn, searchTokens, summarize} from "./core.js";
 import {allPages, mutatePage, importPages} from "./db.js";
+import {normalizeTabMemory} from "./tab-memory.js";
 import {demoPages} from "./demo.js";
 
 const $ = (id) => document.getElementById(id);
@@ -42,9 +43,9 @@ const palette = [
   ["#eaf0e8", "#84967b", "↗", "START SMALL"],
   ["#f5efdf", "#aa9d71", "☷", "A MOMENT TO READ"],
 ];
-const titles = {all: "每一次阅读，都值得留住", yesterday: "重新遇见，昨天的灵感", starred: "那些值得一直留住的内容", archive: "整理之后，仍有迹可循"};
-const subtitles = {all: "保存读过的网页，在需要时找回内容与访问时间。", yesterday: "把昨天保存的内容串起来，找回值得回味的片刻。", starred: "主动留下的知识与灵感，随时回来继续思考。", archive: "已归档的网页依然保有正文、摘要与访问记录。"};
-const labels = {all: "全部内容", yesterday: "昨日回顾", starred: "长期保留", archive: "已归档"};
+const titles = {tabs: "关掉标签，也能找回来", all: "每一次阅读，都值得留住", yesterday: "重新遇见，昨天的灵感", starred: "那些值得一直留住的内容", archive: "整理之后，仍有迹可循"};
+const subtitles = {tabs: "未读后台标签先留链接；按打开时间、域名和待处理状态找回。仅链接无法按未保存的正文检索。", all: "保存读过的网页，在需要时找回内容与访问时间。", yesterday: "把昨天保存的内容串起来，找回值得回味的片刻。", starred: "主动留下的知识与灵感，随时回来继续思考。", archive: "已归档的网页依然保有正文、摘要与访问记录。"};
+const labels = {tabs: "历史标签", all: "全部内容", yesterday: "昨日回顾", starred: "长期保留", archive: "已归档"};
 
 function escape(text = "") {
   return String(text).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -76,7 +77,8 @@ function updateModeUI() {
   $("settings-mode-copy").textContent = !extension ? "普通网页仅预览管理页，没有采集权限。请加载正式扩展后开启。" : config.paused ? hostGranted ? "网站权限已授予，保存仍暂停。明确开启「允许保存网页」并保存设置，或点击左下角继续，才会恢复自动记录。" : "点击保存已暂停。授予网站权限也会保留暂停；点击继续后才恢复。" : hostGranted ? "已经授予网站权限。关闭全站自动会撤销该权限，恢复点击采集；现有记录保留。" : "安装后不默认读取所有网站。点击下方按钮授权后，前台浏览即可自动保存。";
   $("settings-enable-auto").hidden = !extension || hostGranted;
   $("settings-disable-auto").hidden = !extension || !hostGranted;
-  $("onboarding").hidden = !extension || demo || hostGranted || onboardingDismissed;
+  $("onboarding").hidden = !extension || demo || view === "tabs" || hostGranted || onboardingDismissed;
+  $("settings-tab-copy").textContent = config.tabMemoryEnabled ? config.paused ? "历史标签已开启，但全局暂停中；明确继续后才收录。关闭历史标签不会撤销正文授权。" : "历史标签已开启，仅记录元数据；关闭不会撤销正文授权。" : "历史标签默认关闭，可在历史标签入口主动开启，无需全站正文授权。";
   renderWelcome();
 }
 function renderWelcome() {
@@ -104,6 +106,11 @@ async function loadSettings() {
     try { config = {...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem("preview-settings") || "{}")}; } catch {}
   }
   updateModeUI();
+  if (extension) {
+    const {tabMemoryError} = await chrome.storage.local.get("tabMemoryError");
+    $("tab-memory-error").textContent = tabMemoryError || "";
+    $("tab-memory-error").hidden = !tabMemoryError;
+  }
 }
 async function saveSettings(next) {
   if (extension) await chrome.storage.local.set({settings: next});
@@ -274,10 +281,18 @@ async function render() {
   const query = $("search").value.trim();
   const from = $("from-date").value;
   const to = $("to-date").value;
-  const key = JSON.stringify([view, topic, query, $("sort").value, from, to]);
+  const tabStatus = $("tab-status").value;
+  const key = JSON.stringify([view, topic, query, $("sort").value, from, to, tabStatus]);
   if (key !== resultKey) { visibleCount = PAGE_SIZE; resultKey = key; }
   const invalidRange = from && to && from > to;
-  const filters = {view, topic, query, sort: $("sort").value, from, to};
+  const filters = {view, topic, query, sort: $("sort").value, from, to, tabStatus};
+  $("tab-status-control").hidden = view !== "tabs";
+  $("tab-memory-panel").hidden = view !== "tabs" || demo;
+  $("tab-memory-copy").textContent = config.tabMemoryEnabled ? config.paused ? "已开启，但保存已暂停。点击左下角继续才恢复；开启或重新收下不会解除暂停。" : "历史标签已开启，当前与后续普通标签会留下元数据。关闭只停止新增，已有记录仍可查。" : "默认关闭。主动开启后，会收下当前和后续普通标签的链接（含未激活标签）。";
+  $("enable-tab-memory").hidden = config.tabMemoryEnabled;
+  $("disable-tab-memory").hidden = !config.tabMemoryEnabled;
+  $("collect-open-tabs").hidden = !config.tabMemoryEnabled;
+  $("tabs-count").textContent = records.filter((r) => r.tabMemory).length;
   document.querySelectorAll("[data-view]").forEach((button) => {
     button.classList.toggle("active", button.dataset.view === view && !topic);
     if (button.dataset.view === view && !topic) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
@@ -291,7 +306,7 @@ async function render() {
   $("yesterday-count").textContent = records.filter((r) => !r.archived && visitedOn(r, yesterdayKey())).length;
   $("result-label").textContent = query ? `搜索「${query}」` : topic ? `${topic} · 相关内容` : view === "yesterday" ? "昨天留下的内容" : "你的阅读记录";
   renderTopics(); renderDigest(); renderWelcome();
-  $("onboarding").hidden = !extension || demo || hostGranted || onboardingDismissed;
+  $("onboarding").hidden = !extension || demo || view === "tabs" || hostGranted || onboardingDismissed;
   let pages;
   $("search-warning").hidden = !query || !workerFailed;
   if (invalidRange) pages = [];
@@ -334,14 +349,15 @@ async function render() {
         <div class="card-body"><div class="source"><span class="source-icon" aria-hidden="true">${escape(host[0].toUpperCase())}</span><span>${escape(record.siteName || host)}</span><span>${record.captureStatus === "article" ? "网页文章" : "网页链接"}</span></div><h2>${highlighted(record.title, tokens)}</h2><p class="card-summary">${highlighted(matchSnippet(record, tokens), tokens)}</p></div>
       </button>
       <div class="card-tags">${[...(record.topics || []), ...(record.tags || [])].slice(0, 4).map((t) => `<button class="tag" data-topic="${escape(t)}">${escape(t)}</button>`).join("") || '<span class="tag">未分类</span>'}</div>
-      <div class="card-footer"><span>◷ ${date(record.lastVisited)} · ${(record.visits || []).length} 次访问</span><button data-action="archive" aria-label="${record.archived ? "移出归档" : "归档"}">${record.archived ? "↶" : "▤"}</button></div>
+      <div class="card-footer"><span>◷ ${record.tabMemory && view === "tabs" ? `最近收下/打开 ${date(record.tabMemory.lastOpened)}` : date(record.lastVisited)} · ${(record.visits || []).length} 次正文保存</span><button data-action="archive" aria-label="${record.archived ? "移出归档" : "归档"}">${record.archived ? "↶" : "▤"}</button></div>
+      ${record.tabMemory ? `<div class="tab-memory-meta"><span>${record.tabMemory.pending ? "待处理" : "已处理"} · ${record.captureStatus === "article" ? "已有正文" : "仅链接"} · ${record.tabMemory.openCount} 次打开/收下线索</span><small>首次收下/打开 ${date(record.tabMemory.firstOpened)} · 来源：${escape(tabSource(record))}</small><div><button data-action="reopen" class="secondary-button">重新打开 ↗</button><button data-action="process" class="secondary-button">${record.tabMemory.pending ? "标为已处理" : "设为待处理"}</button></div></div>` : ""}
     </div>`;
   }).join("");
   const displayed = Math.min(pages.length, visibleCount);
   $("pagination").hidden = pages.length <= PAGE_SIZE;
   $("page-progress").textContent = `已显示 ${displayed} / ${pages.length} 条`;
   $("load-more").hidden = displayed >= pages.length;
-  $("retrieval-guide").hidden = demo;
+  $("retrieval-guide").hidden = demo || view === "tabs";
   $("empty-archive").hidden = !records.some((record) => record.archived) || view === "archive";
   $("empty").hidden = pages.length > 0;
   $("reset-results").hidden = !query && !topic && !from && !to && view === "all";
@@ -363,6 +379,10 @@ async function changePage(id, changes) {
   });
   await refresh();
 }
+function tabSource(record) {
+  const source = [...record.tabMemory.opens].reverse().find((item) => item.source)?.source;
+  return source ? `${new URL(source.url).hostname}（收录时父标签线索）` : "未知（无可靠父标签关系）";
+}
 function showReader(id, {preserveDraft = false, preserveTab = false} = {}) {
   const record = records.find((r) => r.id === id);
   if (!record) { toast("记录已不存在，请刷新后重试"); return; }
@@ -371,6 +391,8 @@ function showReader(id, {preserveDraft = false, preserveTab = false} = {}) {
   $("reader-title").textContent = record.title;
   $("reader-meta").textContent = `${record.siteName} ${record.author ? `· ${record.author}` : ""} · 首次保存 ${date(record.firstVisited, true)}`;
   try { $("original-link").href = canonicalUrl(record.url); $("original-link").hidden = false; } catch { $("original-link").hidden = true; }
+  $("reader-tab-memory").hidden = !record.tabMemory;
+  $("reader-tab-memory").textContent = record.tabMemory ? `${record.tabMemory.pending ? "待处理" : "已处理"} · 首次打开 ${date(record.tabMemory.firstOpened, true)} · 最近打开 ${date(record.tabMemory.lastOpened, true)} · 来源：${tabSource(record)}。首次开启时已有标签只知收下时间；后续记录打开时间，不代表读完。` : "";
   $("reader-status").textContent = record.captureStatus === "article" ? record.truncated ? "正文已保存 · 长内容已截断" : "正文已保存在本机" : "仅保存链接与短内容";
   $("reader-summary").textContent = record.summarySource === "body" ? record.summary : summarize(record.text);
   $("reader-text").textContent = record.text || "该网页暂无可提取的正文，你仍可通过上方链接打开原网页。";
@@ -394,7 +416,7 @@ function readerTab(visits) {
   $("body-tab").classList.toggle("active", !visits); $("visits-tab").classList.toggle("active", visits);
 }
 function resetResults(targetView = "all") {
-  clearTimeout(searchTimer); $("search").value = ""; $("from-date").value = ""; $("to-date").value = ""; topic = ""; setView(targetView);
+  clearTimeout(searchTimer); $("search").value = ""; $("from-date").value = ""; $("to-date").value = ""; topic = ""; $("tab-status").value = "all"; setView(targetView);
 }
 document.addEventListener("click", (event) => {
   const digestButton = event.target.closest("[data-digest-id]");
@@ -407,6 +429,8 @@ document.addEventListener("click", (event) => {
   if (action) {
     const record = records.find((r) => r.id === action.closest("[data-id]")?.dataset.id);
     if (!record) { toast("记录已不存在，请刷新后重试"); return; }
+    if (action.dataset.action === "reopen") void guarded(() => requestMessage({type: "OPEN_SAVED_TAB", id: record.id}));
+    if (action.dataset.action === "process") void guarded(() => changePage(record.id, {tabMemory: {...record.tabMemory, pending: !record.tabMemory.pending}}));
     if (action.dataset.action === "open") showReader(record.id);
     if (action.dataset.action === "star") void guarded(() => changePage(record.id, {starred: !record.starred}));
     if (action.dataset.action === "archive") void guarded(async () => { await changePage(record.id, {archived: !record.archived}); toast(record.archived ? "已移出归档" : "已归档，仍可在归档中查找"); });
@@ -421,6 +445,7 @@ $("search").addEventListener("input", () => {
 });
 $("search").addEventListener("keydown", (event) => { if (event.key === "Enter") { clearTimeout(searchTimer); render(); } });
 $("sort").addEventListener("change", render);
+$("tab-status").addEventListener("change", render);
 for (const id of ["from-date", "to-date"]) $(id).addEventListener("change", render);
 $("load-more").onclick = () => { visibleCount += PAGE_SIZE; render(); };
 $("reset-results").onclick = () => resetResults();
@@ -476,7 +501,7 @@ function openConfirmation(action) {
   confirmAction = action;
   pendingDeleteId = action === "delete" ? selectedId : undefined;
   $("confirm-title").textContent = action === "clear" ? demo ? "清空演示数据？" : "清空知识库并暂停保存？" : "删除这条记录？";
-  $("confirm-copy").textContent = action === "clear" ? demo ? "只删除当前演示内容，不影响你的真实知识库或采集设置。" : "全部正文、摘要、标签和访问记录将从本机删除，同时暂停保存。此操作无法撤销，建议先导出备份。" : "正文、摘要与访问记录将从本机移除，自动浏览不会重新保存这个网址。需要时可点击插件手动保存。";
+  $("confirm-copy").textContent = action === "clear" ? demo ? "只删除当前演示内容，不影响你的真实知识库或采集设置。" : "全部正文、摘要、标签和打开线索将从本机删除，同时暂停两种保存；保留最小 URL 停止标记以防自动回填。此操作无法撤销，建议先导出备份。" : "正文、摘要与访问记录将从本机移除，自动浏览不会重新保存这个网址。需要时可点击插件手动保存。";
   $("confirm-delete").textContent = action === "clear" ? demo ? "清空演示数据" : "清空并暂停保存" : "确认删除";
   $("confirm-dialog").showModal();
 }
@@ -502,6 +527,18 @@ $("confirm-delete").onclick = () => void guarded(async () => {
 $("pause-btn").onclick = () => void guarded(async () => {
   await saveSettings({...config, paused: !config.paused}); render(); toast(config.paused ? "保存已暂停" : hostGranted ? "自动保存已恢复" : "已恢复点击保存，自动记录仍需授权");
 });
+async function setTabMemory(enabled) {
+  const result = await requestMessage({type: "SET_TAB_MEMORY", enabled});
+  await loadSettings(); await refresh();
+  toast(enabled ? result.paused ? "已开启历史标签，仍暂停；点击继续后才收录" : `历史标签已开启，本次收下 ${result.count} 个标签` : "已关闭历史标签记录；正文授权及已有内容保留");
+}
+$("enable-tab-memory").onclick = () => void guarded(() => setTabMemory(true));
+$("disable-tab-memory").onclick = () => void guarded(() => setTabMemory(false));
+$("collect-open-tabs").onclick = () => void guarded(async () => {
+  const result = await requestMessage({type: "COLLECT_OPEN_TABS", restoreDeleted: true});
+  await refresh(); toast(result.paused ? "保存仍暂停，需明确继续才可重新收下" : `已明确重新收下 ${result.count} 个当前标签（含已删除网址）`);
+});
+$("settings-open-tabs").onclick = () => { $("settings").close(); setView("tabs"); };
 function showSettings() {
   $("enabled").checked = !config.paused; $("reminder").checked = config.reminder;
   $("capture-delay").value = String(config.captureDelay); $("excluded-domains").value = config.excludedDomains.join("\n");
@@ -519,7 +556,7 @@ $("settings-form").onsubmit = (event) => {
 };
 $("export-btn").onclick = () => void guarded(async () => {
   const latest = demo ? records : await allPages();
-  const blob = new Blob([JSON.stringify({version: 1, exportedAt: new Date().toISOString(), pages: latest}, null, 2)], {type: "application/json"});
+  const blob = new Blob([JSON.stringify({version: 2, exportedAt: new Date().toISOString(), pages: latest}, null, 2)], {type: "application/json"});
   const url = URL.createObjectURL(blob); const anchor = document.createElement("a");
   anchor.href = url; anchor.download = `拾页-${new Date().toISOString().slice(0, 10)}${demo ? "-演示" : ""}.json`; anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000); toast(demo ? "已导出演示数据" : "已导出本机记录");
@@ -532,18 +569,20 @@ $("import-file").onchange = (event) => void guarded(async () => {
     if (demo) throw new Error("请加载正式扩展并退出演示后导入");
     if (file.size > 50 * 1024 * 1024) throw new Error("文件超过 50 MB，请拆分导入");
     const data = JSON.parse(await file.text());
-    if (data.version !== 1 || !Array.isArray(data.pages) || data.pages.length > 10000) throw new Error("请导入拾页导出的 JSON 文件");
+    if (![1, 2].includes(data.version) || !Array.isArray(data.pages) || data.pages.length > 10000) throw new Error("请导入拾页导出的 JSON 文件");
     const incoming = data.pages.map((p) => {
       if (!p || typeof p.url !== "string" || typeof p.title !== "string" || typeof p.text !== "string" || !Number.isFinite(p.firstVisited) || !Number.isFinite(p.lastVisited) || p.firstVisited <= 0 || p.lastVisited < p.firstVisited || p.lastVisited >= 8640000000000000) throw new Error("记录格式不正确");
       const normalized = mergeCapture(undefined, {url: canonicalUrl(p.url), title: p.title, text: p.text, author: p.author, siteName: p.siteName}, p.firstVisited);
       const validVisits = Array.isArray(p.visits) ? p.visits.filter((n) => Number.isFinite(n) && n >= p.firstVisited && n <= p.lastVisited) : [];
-      const visits = validVisits.length ? [...new Set(validVisits)].sort((a, b) => a - b) : [p.firstVisited, ...(p.lastVisited > p.firstVisited ? [p.lastVisited] : [])];
-      return {...normalized, visits, lastVisited: p.lastVisited, starred: p.starred === true, archived: p.archived === true, tags: Array.isArray(p.tags) ? p.tags.filter((s) => typeof s === "string").map((s) => s.slice(0, 40)).slice(0, 20) : []};
+      const memory = data.version === 2 ? normalizeTabMemory(p.tabMemory) : undefined;
+      if (data.version === 2 && p.tabMemory && !memory) throw new Error("历史标签元数据格式不正确");
+      const visits = memory && !p.text && !validVisits.length ? [] : validVisits.length ? [...new Set(validVisits)].sort((a, b) => a - b) : [p.firstVisited, ...(p.lastVisited > p.firstVisited ? [p.lastVisited] : [])];
+      return {...normalized, ...(memory ? {tabMemory: memory} : {}), ...(p.truncated === true ? {truncated: true} : {}), visits, lastVisited: p.lastVisited, starred: p.starred === true, archived: p.archived === true, tags: Array.isArray(p.tags) ? p.tags.filter((s) => typeof s === "string").map((s) => s.slice(0, 40)).slice(0, 20) : []};
     });
     const existing = new Set((await allPages()).map((p) => p.id));
     const unique = new Map(incoming.map((p) => [p.id, p]));
     const additions = [...unique.values()].filter((p) => !existing.has(p.id));
-    const added = await importPages(additions); await refresh(); showStorageInfo(); toast(`已导入 ${added} 条，跳过已有记录`);
+    const added = await importPages(additions); await refresh(); showStorageInfo(); toast(`已导入 ${added} 条，跳过已有记录；设置和权限不随备份迁移`);
   } finally { event.target.value = ""; }
 });
 function showStorageInfo() {
@@ -559,7 +598,7 @@ window.addEventListener("focus", () => { void guarded(loadSettings); queueRefres
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { void guarded(loadSettings); queueRefresh(); } });
 if (extension) {
   chrome.runtime.onMessage.addListener((message) => { if (message.type === "PAGE_SAVED" || message.type === "LIBRARY_CLEARED") queueRefresh(); });
-  chrome.storage.onChanged.addListener((changes) => { if (changes.settings) void guarded(loadSettings); });
+  chrome.storage.onChanged.addListener((changes) => { if (changes.settings || changes.tabMemoryError) void guarded(loadSettings); });
   chrome.permissions.onAdded.addListener(() => void guarded(loadSettings));
   chrome.permissions.onRemoved.addListener(() => void guarded(loadSettings));
 }
