@@ -26,7 +26,7 @@ await cp(resolve(root, "extension/icons/icon48.png"), resolve(output, "assets/fa
 await mkdir(resolve(output,"downloads"), {recursive:true});
 await cp(archive,resolve(output,"downloads",packageName));
 await writeFile(resolve(output,"downloads",`${packageName}.sha256`), `${checksum}  ${packageName}\n`);
-const feedbackUrl = `mailto:bearcatty@gmail.com?subject=${encodeURIComponent("拾页用户反馈")}`;
+const feedbackUrl = `mailto:hello@shiye.app?subject=${encodeURIComponent("拾页用户反馈")}`;
 const escape = (s) => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function header(route) {
   const items = [["", "产品介绍", "/"], ["demo","功能演示","/demo/"],["download","下载","/download/"],["help","帮助","/help/"],["feedback","用户反馈",feedbackUrl]];

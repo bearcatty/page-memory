@@ -17,7 +17,7 @@ for(const file of all.filter(path=>path.endsWith(".js"))) execFileSync(process.e
 for (const file of all.filter(path=>[".html", ".js", ".json", ".xml", ".txt"].includes(extname(path)))) {
   const content=await readFile(file,"utf8");
   // The explicitly requested feedback mailbox is public; repository identity remains forbidden.
-  const publicContent = content.replaceAll("bearcatty@gmail.com", "feedback-mailbox");
+  const publicContent = content;
   assert.doesNotMatch(publicContent,/bearcatty|github\.com|github\.io|cdn\.jsdelivr\.net\/gh\//i, `${file}: public repository information exposed`);
   assert.doesNotMatch(content,/href=["'][^"']*(?:changelog|issues)/i, `${file}: removed public navigation exposed`);
 }
@@ -49,7 +49,7 @@ assert.match(await readFile(resolve(root,"downloads",`${archive}.sha256`),"utf8"
 assert.match(await readFile(resolve(root,"index.html"),"utf8"),/不必再靠/);
 assert.doesNotMatch(await readFile(resolve(root,"index.html"),"utf8"),/http-equiv="refresh"/);
 assert.match(await readFile(resolve(root,"app/index.html"),"utf8"),/点击浏览器右上角/);
-assert.match(homepage, /href="mailto:bearcatty@gmail\.com\?subject=/, "Missing feedback email entry");
+assert.match(homepage, /href="mailto:hello@shiye\.app\?subject=/, "Missing feedback email entry");
 const help = await readFile(resolve(root,"help/index.html"),"utf8");
 assert.match(help, /id="feedback"/);
 assert.match(help, /确认内容后发送/);
