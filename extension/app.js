@@ -66,14 +66,14 @@ async function requestMessage(message) {
   return response;
 }
 function updateModeUI() {
-  const state = !extension ? "管理页演示" : !hostStatusKnown ? "采集状态暂不可用" : config.paused ? "保存已暂停" : hostGranted ? "全站自动记录已开启" : "点击插件保存当前页";
+  const state = !extension ? "管理页演示" : !hostStatusKnown ? "采集状态暂不可用" : config.paused ? hostGranted ? "自动记录 · 已暂停" : "点击保存 · 已暂停" : hostGranted ? "全站自动记录已开启" : "点击插件保存当前页";
   $("capture-label").textContent = state;
-  $("capture-hint").textContent = !extension ? "示例不写入真实知识库" : hostGranted ? "前台网页 · 本机保存" : "在设置中可开启自动记录";
+  $("capture-hint").textContent = !extension ? "示例不写入真实知识库" : config.paused ? "点击继续才恢复保存" : hostGranted ? "前台网页 · 本机保存" : "在设置中可开启自动记录";
   $("pause-btn").textContent = config.paused ? "▶" : "Ⅱ";
   $("pause-btn").setAttribute("aria-label", config.paused ? "继续保存" : "暂停保存");
   document.querySelector(".pulse").style.background = !hostStatusKnown ? "#a79ab9" : config.paused ? "#c9a96a" : hostGranted ? "#74ad92" : "#a79ab9";
   $("settings-mode").textContent = state;
-  $("settings-mode-copy").textContent = !extension ? "普通网页仅预览管理页，没有采集权限。请加载正式扩展后开启。" : hostGranted ? "已经授予网站权限。关闭全站自动会撤销该权限，恢复点击采集；现有记录保留。" : "安装后不默认读取所有网站。点击下方按钮授权后，前台浏览即可自动保存。";
+  $("settings-mode-copy").textContent = !extension ? "普通网页仅预览管理页，没有采集权限。请加载正式扩展后开启。" : config.paused ? hostGranted ? "网站权限已授予，保存仍暂停。明确开启「允许保存网页」并保存设置，或点击左下角继续，才会恢复自动记录。" : "点击保存已暂停。授予网站权限也会保留暂停；点击继续后才恢复。" : hostGranted ? "已经授予网站权限。关闭全站自动会撤销该权限，恢复点击采集；现有记录保留。" : "安装后不默认读取所有网站。点击下方按钮授权后，前台浏览即可自动保存。";
   $("settings-enable-auto").hidden = !extension || hostGranted;
   $("settings-disable-auto").hidden = !extension || !hostGranted;
   $("onboarding").hidden = !extension || demo || hostGranted || onboardingDismissed;
@@ -341,15 +341,17 @@ async function render() {
   $("pagination").hidden = pages.length <= PAGE_SIZE;
   $("page-progress").textContent = `已显示 ${displayed} / ${pages.length} 条`;
   $("load-more").hidden = displayed >= pages.length;
+  $("retrieval-guide").hidden = demo;
+  $("empty-archive").hidden = !records.some((record) => record.archived) || view === "archive";
   $("empty").hidden = pages.length > 0;
   $("reset-results").hidden = !query && !topic && !from && !to && view === "all";
   if (!pages.length && (records.length || query || topic || from || to || view !== "all")) {
     $("empty").querySelector("h2").textContent = invalidRange ? "开始日期应早于结束日期" : view === "yesterday" && !query && !topic && !from && !to ? "昨天还没有留下阅读记录" : "暂时没有匹配的内容";
-    $("empty").querySelector("p").textContent = invalidRange ? "调整时间范围后，结果会重新显示。" : "试试更短的关键词，或调整主题与时间范围。已归档的内容可在左侧「已归档」中查找。";
+    $("empty").querySelector("p").textContent = invalidRange ? "调整时间范围后，结果会重新显示。" : "清除搜索与筛选，或换成原文中的短词。已归档内容需到「已归档」查找；若只有链接，正文词不会命中。请先确认网页确实保存了正文，关键词搜索不保证同义理解。";
     $("sample-link").hidden = true; $("demo-btn").hidden = true;
   } else if (!pages.length) {
     $("empty").querySelector("h2").textContent = config.paused ? "保存已暂停，恢复后开始积累" : "你的下一次阅读，就是第一段记忆";
-    $("empty").querySelector("p").textContent = hostGranted ? "打开一篇文章，在前台停留片刻后回到这里，正文与访问时间会自动出现。" : "先在上方开启自动记录，或打开一篇文章后点击工具栏「拾页」保存当前页。";
+    $("empty").querySelector("p").textContent = config.paused ? "保存已暂停，不会新增记录。先点击左下角「继续保存」，或在设置中开启「允许保存网页」并保存设置；之后按当前网站权限恢复点击保存或自动记录。" : hostGranted ? "打开一篇文章，在前台停留片刻后回到这里，正文与访问时间会自动出现。" : "先在上方开启自动记录，或打开一篇文章后点击工具栏「拾页」保存当前页。";
     $("sample-link").hidden = config.paused; $("demo-btn").hidden = false;
   }
 }
@@ -391,8 +393,8 @@ function readerTab(visits) {
   $("reader-text").hidden = visits; $("reader-visits").hidden = !visits;
   $("body-tab").classList.toggle("active", !visits); $("visits-tab").classList.toggle("active", visits);
 }
-function resetResults() {
-  clearTimeout(searchTimer); $("search").value = ""; $("from-date").value = ""; $("to-date").value = ""; topic = ""; setView("all");
+function resetResults(targetView = "all") {
+  clearTimeout(searchTimer); $("search").value = ""; $("from-date").value = ""; $("to-date").value = ""; topic = ""; setView(targetView);
 }
 document.addEventListener("click", (event) => {
   const digestButton = event.target.closest("[data-digest-id]");
@@ -421,7 +423,8 @@ $("search").addEventListener("keydown", (event) => { if (event.key === "Enter") 
 $("sort").addEventListener("change", render);
 for (const id of ["from-date", "to-date"]) $(id).addEventListener("change", render);
 $("load-more").onclick = () => { visibleCount += PAGE_SIZE; render(); };
-$("reset-results").onclick = resetResults;
+$("reset-results").onclick = () => resetResults();
+$("empty-archive").onclick = () => resetResults("archive");
 $("review-btn").onclick = () => setView("yesterday");
 $("filter-btn").onclick = () => { $("date-filters").hidden = !$("date-filters").hidden; $("filter-btn").setAttribute("aria-expanded", String(!$("date-filters").hidden)); };
 $("clear-filter").onclick = () => { $("from-date").value = ""; $("to-date").value = ""; render(); };
@@ -443,7 +446,7 @@ function enableAutomatic() {
   const permission = chrome.permissions.request({origins: HOST_ORIGINS});
   void guarded(async () => {
     const granted = await permission;
-    if (!granted) { toast("未授权自动记录，你仍可点击插件保存当前页"); return; }
+    if (!granted) { toast(config.paused ? "未授予网站权限，保存仍暂停" : "未授权自动记录，你仍可点击插件保存当前页"); return; }
     await loadSettings(); render(); toast(config.paused ? "已授权自动记录；保存仍处于暂停，可在左下角恢复" : "自动记录已开启，打开网页前台停留片刻即可保存");
   });
 }
