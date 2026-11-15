@@ -17,12 +17,15 @@ MAX_BODY = 16384
 
 class LimitedServer(ThreadingHTTPServer):
     daemon_threads = True
-    def __init__(self, address, store, site=None, origins=(), credentials=None):
+    def __init__(self, address, store, site=None, origins=(), credentials=None, progress_file=None):
         self.store, self.site = store, Path(site).resolve() if site else None
         if self.site and store.directory.is_relative_to(self.site):
             raise ValueError('Private data must be outside the static site')
         if credentials and self.site and Path(credentials).resolve().is_relative_to(self.site):
             raise ValueError('Credentials must be outside the static site')
+        if progress_file and self.site and Path(progress_file).resolve().is_relative_to(self.site):
+            raise ValueError('Progress snapshot must be outside the static site')
+        self.progress_file = progress_file
         self.operators = ops.Operators(credentials) if credentials else None
         self.origins = {f'http://127.0.0.1:{address[1]}', f'http://localhost:{address[1]}', *origins}
         self.slots = threading.BoundedSemaphore(16)
@@ -140,11 +143,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(); parser.add_argument('--data-dir', required=True); parser.add_argument('--site-dir'); parser.add_argument('--port', type=int, default=8787); parser.add_argument('--origin', action='append', default=[]); parser.add_argument('--credentials')
+    parser = argparse.ArgumentParser(); parser.add_argument('--data-dir', required=True); parser.add_argument('--site-dir'); parser.add_argument('--port', type=int, default=8787); parser.add_argument('--origin', action='append', default=[]); parser.add_argument('--credentials'); parser.add_argument('--progress-file')
     args = parser.parse_args()
     if args.site_dir and Path(args.data_dir).resolve().is_relative_to(Path(args.site_dir).resolve()):
         parser.error('Private data must be outside the static site')
-    with LimitedServer(('127.0.0.1', args.port), Store(args.data_dir), args.site_dir, args.origin, args.credentials) as server:
+    with LimitedServer(('127.0.0.1', args.port), Store(args.data_dir), args.site_dir, args.origin, args.credentials, args.progress_file) as server:
         print(f'Local candidate on 127.0.0.1:{server.server_port}; production not enabled', flush=True)
         server.serve_forever()
 

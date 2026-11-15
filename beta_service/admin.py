@@ -1,6 +1,7 @@
 """OS-protected local CLI; no admin endpoint or frontend credential."""
 from contextlib import contextmanager
 import argparse
+import datetime as dt
 import json
 from pathlib import Path
 import sqlite3
@@ -30,7 +31,7 @@ def metrics(path):
 def feedback(path, include_contact=False):
     with connection(path) as db:
         db.row_factory = sqlite3.Row
-        rows = [dict(row) for row in db.execute('SELECT id,created_at,category,message,version,platform,status' + (',email,instance_hash' if include_contact else '') + ' FROM feedback ORDER BY created_at DESC LIMIT 100')]
+        rows = [dict(row) for row in db.execute('SELECT id,created_at,category,message,version,platform,status,note,updated_at' + (',email,instance_hash' if include_contact else '') + ' FROM feedback ORDER BY created_at DESC LIMIT 100')]
     return {'feedback': rows, 'contact_fields_included': include_contact}
 
 
@@ -39,11 +40,39 @@ def change(path, feedback_id, status=None):
         db.execute('PRAGMA secure_delete=ON')
         if status is not None:
             if status not in {'new', 'triaged', 'resolved', 'rejected'}: raise ValueError('Invalid status')
-            count = db.execute('UPDATE feedback SET status=? WHERE id=?', (status, feedback_id)).rowcount
+            count = db.execute('UPDATE feedback SET status=?,updated_at=? WHERE id=?', (status, dt.datetime.now(dt.timezone.utc).isoformat(), feedback_id)).rowcount
         else:
             count = db.execute('DELETE FROM feedback WHERE id=?', (feedback_id,)).rowcount
         db.commit(); db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
     return {'changed': count}
+
+
+def set_note(path, feedback_id, note):
+    if type(note) is not str or len(note) > 2000 or '\x00' in note: raise ValueError('Invalid note')
+    with connection(path, writable=True) as db:
+        count = db.execute('UPDATE feedback SET note=?,updated_at=? WHERE id=?', (note, dt.datetime.now(dt.timezone.utc).isoformat(), feedback_id)).rowcount
+    return {'changed': count}
+
+
+def overview(directory):
+    directory = Path(directory)
+    summary = metrics(directory / 'metrics.sqlite3')
+    with connection(directory / 'metrics.sqlite3') as db:
+        last_event = db.execute('SELECT MAX(created_at) FROM events').fetchone()[0]
+        last_click = db.execute('SELECT MAX(created_at) FROM clicks').fetchone()[0]
+    with connection(directory / 'feedback.sqlite3') as db:
+        states = dict(db.execute('SELECT status,COUNT(*) FROM feedback GROUP BY status').fetchall())
+        last_feedback = db.execute('SELECT MAX(created_at) FROM feedback').fetchone()[0]
+    return {'generated_at': dt.datetime.now(dt.timezone.utc).isoformat(), 'sources': [
+        {'name': 'website', 'state': 'connected', 'last_received_at': last_click},
+        {'name': 'extension', 'state': 'connected', 'last_received_at': last_event},
+        {'name': 'feedback', 'state': 'connected', 'last_received_at': last_feedback},
+        *[{'name': name, 'state': 'not_connected', 'last_received_at': None} for name in ['cloudflare', 'store', 'social']]],
+        'totals': {'download_clicks': sum(r['clicks'] for r in summary['download_clicks']),
+                   'consenting_instances': sum(r['instances'] for r in summary['events'] if r['event'] == 'consent_enabled'),
+                   'history_mode_instances': sum(r['instances'] for r in summary['events'] if r['event'] == 'history_mode_enabled'),
+                   'pending_feedback': states.get('new', 0) + states.get('triaged', 0)},
+        'feedback_states': {s: states.get(s, 0) for s in ['new', 'triaged', 'resolved', 'rejected']}}
 
 
 def main():

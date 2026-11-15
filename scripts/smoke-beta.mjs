@@ -1,7 +1,7 @@
 // Local synthetic data only. Always headless; never connects to production.
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
-import {mkdtemp, rm, readFile, readdir} from 'node:fs/promises';
+import {mkdtemp, rm, readFile, readdir, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
 import puppeteer from 'puppeteer-core';
@@ -10,9 +10,11 @@ if (process.env.HEADLESS && process.env.HEADLESS !== '1') throw new Error('Headl
 const scratch = await mkdtemp(resolve(tmpdir(), 'shiye-beta-'));
 const credentials = resolve(scratch, 'operators.json'), database = resolve(scratch, 'data');
 const password = 'synthetic-browser-test-only-password';
+const progressFile = resolve(scratch, 'progress.json');
+await writeFile(progressFile, JSON.stringify({schema_version: 1, updated_at: new Date().toISOString(), maintainer: 'Synthetic local QA', public_version: '0.3.2', goal: 'Synthetic reviewed milestone snapshot', milestones: [{name: 'Local feedback candidate', status: 'in_progress'}], board_ref: 'shiye-control/BOARD.md'}), {mode: 0o600});
 const setup = spawnSync('python3', ['-c', 'from beta_service.ops import provision; import sys; provision(sys.argv[1], "counter", "metrics", sys.argv[2]); provision(sys.argv[1], "reviewer", "feedback", sys.argv[2])', credentials, password], {encoding: 'utf8'});
 assert.equal(setup.status, 0, setup.stderr);
-const server = spawn('python3', ['-m', 'beta_service.server', '--data-dir', database, '--site-dir', 'dist', '--port', '0', '--credentials', credentials], {stdio: ['ignore', 'pipe', 'pipe']});
+const server = spawn('python3', ['-m', 'beta_service.server', '--data-dir', database, '--site-dir', 'dist', '--port', '0', '--credentials', credentials, '--progress-file', progressFile], {stdio: ['ignore', 'pipe', 'pipe']});
 let browser;
 try {
   const port = await new Promise((ok, fail) => {
@@ -112,14 +114,26 @@ try {
   await page.goto(origin + '/ops/login');
   await page.type('[name=username]', 'counter'); await page.type('[name=password]', password);
   await Promise.all([page.waitForNavigation(), page.click('button')]);
+  assert.match(await page.content(), /运营总览/);
+  assert.match(await page.content(), /未连接/);
+  assert.match(await page.content(), /0.3.2/);
+  await page.goto(origin + '/ops/progress');
+  assert.match(await page.content(), /Synthetic reviewed milestone snapshot/);
+  await page.goto(origin + '/ops/metrics');
   assert.match(await page.content(), /同意样本统计/);
   assert.ok(!(await page.content()).includes('synthetic@example.invalid'));
   await page.goto(origin + '/ops/feedback'); assert.match(await page.content(), /forbidden/);
   await page.goto(origin + '/ops/login'); await page.type('[name=username]', 'reviewer'); await page.type('[name=password]', password);
   await Promise.all([page.waitForNavigation(), page.click('button')]);
+  assert.match(await page.content(), /运营总览/);
+  await page.goto(origin + '/ops/feedback');
   assert.match(await page.content(), /Synthetic anonymous browser feedback/);
   assert.match(await page.content(), /synthetic@example.invalid/);
   assert.equal(await page.$$eval('article', items => items.length), 2, 'lost-response retry must not create extra feedback');
+  await page.type('article textarea[name=note]', 'Synthetic internal note <script>test</script>');
+  await Promise.all([page.waitForNavigation(), page.click('article form[action="/ops/note"] button')]);
+  assert.equal(await page.$eval('article textarea[name=note]', e => e.value), 'Synthetic internal note <script>test</script>');
+  assert.ok(!(await page.content()).includes('<script>test</script>'));
   const latest = await page.$('article');
   await page.select('article [name=status]', 'triaged');
   await Promise.all([page.waitForNavigation(), latest.$eval('form[action="/ops/status"] button', b => b.click())]);
@@ -129,7 +143,7 @@ try {
   assert.equal(await page.$$eval('article', items => items.length), 1);
   await Promise.all([page.waitForNavigation(), page.click('form[action="/ops/logout"] button')]);
   await page.goto(origin + '/ops/feedback'); assert.match(await page.content(), /authentication_required/);
-  console.log('PASS protected pages: login, roles, contact isolation, status/delete, logout');
+  console.log('PASS protected pages: overview/sources/progress, role isolation, durable note/status/delete, logout');
   assert.deepEqual(external, [], 'Browser must stay loopback-only');
   for (const file of ['index.html', 'feedback/index.html', 'download/index.html']) {
     const html = await readFile(resolve('dist', file), 'utf8');

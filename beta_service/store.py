@@ -83,6 +83,12 @@ class Store:
             os.close(fd); path.chmod(0o600)
         with self.connect('feedback') as db:
             db.execute('CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, payload_hash TEXT NOT NULL, category TEXT NOT NULL, message TEXT NOT NULL, email TEXT, version TEXT, platform TEXT, instance_hash TEXT, created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'new\')')
+        with self.connect('feedback') as db:
+            db.execute('BEGIN IMMEDIATE')
+            columns = {row[1] for row in db.execute('PRAGMA table_info(feedback)')}
+            if 'note' not in columns: db.execute("ALTER TABLE feedback ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+            if 'updated_at' not in columns: db.execute('ALTER TABLE feedback ADD COLUMN updated_at TEXT')
+            db.execute('UPDATE feedback SET updated_at=created_at WHERE updated_at IS NULL')
         with self.connect('metrics') as db:
             db.execute('CREATE TABLE IF NOT EXISTS events (event_id TEXT PRIMARY KEY, instance_hash TEXT NOT NULL, name TEXT NOT NULL, version TEXT NOT NULL, platform TEXT, created_at TEXT NOT NULL, payload_hash TEXT NOT NULL, UNIQUE(instance_hash,name))')
             db.execute('CREATE TABLE IF NOT EXISTS clicks (click_id TEXT PRIMARY KEY, version TEXT NOT NULL, created_at TEXT NOT NULL)')
@@ -137,6 +143,7 @@ class Store:
             if db.execute('SELECT COUNT(*) FROM feedback').fetchone()[0] >= 10000: raise Rejected('capacity', 503)
             new_id = 'F-' + str(uuid.uuid4())
             db.execute('INSERT INTO feedback (id,request_id,payload_hash,category,message,email,version,platform,instance_hash,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)', (new_id, data['request_id'], hashed, data['category'], clean['message'], email, data.get('version'), data.get('platform'), linked_hash, dt.datetime.now(dt.timezone.utc).isoformat()))
+            db.execute('UPDATE feedback SET updated_at=created_at WHERE id=?', (new_id,))
         return 201, {'ok': True, 'feedback_id': new_id, 'duplicate': False}
 
     def events(self, data):

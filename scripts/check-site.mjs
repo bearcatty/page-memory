@@ -40,7 +40,7 @@ for(const file of htmlFiles) {
     links++;
   }
 }
-for(const forbidden of ["package.json","node_modules",".git","background.js","capture.js","fixtures","beta_service","ops","operators.json","instance.key",".local"]) {
+for(const forbidden of ["package.json","node_modules",".git","background.js","capture.js","fixtures","beta_service","ops","operators.json","progress.json","instance.key",".local"]) {
   assert.ok(!all.some(path=>path.slice(root.length+1).split("/").includes(forbidden)),`Private/development file leaked: ${forbidden}`);
 }
 const manifest=JSON.parse(await readFile(resolve(root,"../extension/manifest.json"),"utf8"));

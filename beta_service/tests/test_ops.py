@@ -108,3 +108,38 @@ class OperatorTests(unittest.TestCase):
                 response = conn.getresponse(); body = response.read()
                 self.assertEqual(response.status, 503); self.assertNotIn(b'feedback_id', body); self.assertNotIn(b'disk error', body)
             finally: conn.close()
+
+    def test_overview_progress_and_notes_remain_protected(self):
+        from beta_service import admin
+        from beta_service.store import Store
+        for route in ['/ops/overview', '/ops/progress']:
+            self.assertEqual(self.request(route)[0], 401)
+        reviewer = self.login('reviewer'); counter = self.login('counter')
+        body = self.request('/ops/feedback', cookie=reviewer)[2]
+        csrf = re.search('name="csrf" value="([^"]+)"', body)[1]
+        note = {'id': self.receipt, 'note': '<script>private note</script>', 'csrf': csrf}
+        self.assertEqual(self.request('/ops/note', note)[0], 401)
+        self.assertEqual(self.request('/ops/note', note, reviewer, origin='https://evil.invalid')[0], 403)
+        self.assertEqual(self.request('/ops/note', {**note, 'csrf': ''}, reviewer)[0], 403)
+        self.assertEqual(self.request('/ops/note', {**note, 'note': 'x' * 2001}, reviewer)[0], 422)
+        counter_body = self.request('/ops/metrics', cookie=counter)[2]
+        counter_csrf = re.search('name="csrf" value="([^"]+)"', counter_body)[1]
+        self.assertEqual(self.request('/ops/note', {**note, 'csrf': counter_csrf}, counter)[0], 403)
+        self.assertEqual(self.request('/ops/note', {**note, 'note': '备' * 2000}, reviewer)[0], 303)
+        self.assertEqual(self.request('/ops/note', note, reviewer)[0], 303)
+        Store(self.store.directory)  # Open/restart uses the migrated schema without losing the note.
+        row = admin.feedback(self.store.directory / 'feedback.sqlite3')['feedback'][0]
+        self.assertEqual(row['note'], note['note']); self.assertTrue(row['updated_at'])
+        body = self.request('/ops/feedback', cookie=reviewer)[2]
+        self.assertIn('&lt;script&gt;private note', body); self.assertNotIn('<script>', body)
+        status, _, body = self.request('/ops/overview', cookie=counter)
+        self.assertEqual(status, 200); self.assertNotIn('private@example.invalid', body); self.assertNotIn('private note', body)
+        self.assertIn('未连接', body); self.assertIn('暂无已接收样本', body)
+        self.assertIn('未连接', self.request('/ops/progress', cookie=counter)[2])
+        summary = admin.overview(self.store.directory)
+        self.assertEqual(summary['totals']['pending_feedback'], 1)
+        for source in summary['sources']:
+            if source['name'] in {'store', 'cloudflare', 'social'}:
+                self.assertEqual(source['state'], 'not_connected'); self.assertIsNone(source['last_received_at'])
+                self.assertNotIn('count', source)
+        self.assertNotIn('private', json.dumps(summary))

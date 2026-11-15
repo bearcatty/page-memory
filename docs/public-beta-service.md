@@ -60,3 +60,15 @@ smoke只启动回环Python/无头Chrome/临时合成数据，阻断非回环浏�
 仅在批准后为现有Caddy添加精确`/api/v1/*`反代，upstream Host固定127.0.0.1:8787、公开Origin精确shiye.app，**不暴露/ops**；后台通过SSH隧道转发同一8787访问，私有凭证手工置入，不进GitHub secrets日志/dist。进程不能信任任意X-Forwarded-For；目前反代会聚合为单来源限流，公网上线前需落实受信反代IP/限流策略、无正文/查询/原始IP访问日志、反滥用与请求上限复核。CORS不是鉴权，公开自报事件可伪造，不能算全部安装/人数或完整转化漏斗。
 
 上线前需落实SQLite在线backup（两库分别一致快照，连同HMAC私钥/凭证独立加密）和异机加密保存、恢复演练、保留不超过90天/删除请求对备份的处理与恢复后重新清理、密钥授权范围/告警负责人。现无新备份服务，不宣称已做异机备份/恢复验收。静态默认构建仍关闭API；现有静态Actions不负责安装本服务，必须另审部署步骤。故障先关闭候选API配置/反代并恢复旧静态版本，不删PII库；数据库与后台独立保留供授权人员恢复。公开下载与插件本地核心不得依赖服务存活。
+
+## 运营总览/备注/进展增量
+
+登录默认进入`/ops/overview`：两角色都只看汇总，不含反馈文本/邮箱/备注；来源表标本地接收库最近样本时间与页面生成时刻，暂无样本不同于未连接。官网/扩展/反馈表示接收库已接通，不表示生产流量已开启；Cloudflare/商店/社交均未连接，没有伪造的零用户。`/ops/metrics`仍仅metrics角色、`/ops/feedback`仍仅feedback角色。工作台状态显示待处理/处理中/已回复（人工标记，不自动发信）/已归档，对应new/triaged/resolved/rejected；内部备注≤2000字，POST `/ops/note`表单csrf/id/note沿用同源/会话CSRF。受保护表单体上限24KiB以容纳中文URL编码；公开JSON仍16KiB。状态、备注均存服务端更新时间，90天按原提交时间到期，不因备注延长。旧PB1数据库自动添加note/updated_at列并保留原反馈/编号/请求ID；生产仍需先备份和另行授权。
+
+`--progress-file .local/progress.json`可选；必须在dist外、0600、≤16KiB，人工脱敏审核后写入。缺失未配置显示未连接，格式/权限错误显示不可用；不读取BOARD/源码/对话、不扫描上传工作区。示例结构（手工核对后填真实时间/状态，不把示例当已完成证据）：
+
+```json
+{"schema_version":1,"updated_at":"2026-11-15T14:00:00+08:00","maintainer":"CTO手动核对","public_version":"0.3.2","goal":"放心关闭未读标签，并按时间与来源找回","milestones":[{"name":"首批公开体验本地候选","status":"in_progress"}],"board_ref":"shiye-control/BOARD.md"}
+```
+
+只收上述字段，可选board_url仅https且不含账号/查询/fragment，供管理员点击其明确维护的内部看板，不自动连接；board_ref只是受控相对文档引用。时间须带时区，里程碑最多12个、name≤120、status限planned/in_progress/blocked/done，目标≤500、维护来源≤80。不将任何进展JSON复制到dist；生产导入、维护人和远程访问留具体评审。

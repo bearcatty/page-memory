@@ -13,9 +13,10 @@ import secrets
 import threading
 import time
 from urllib.parse import parse_qs
-from . import admin
+from . import admin, progress
 
 COOKIE = 'shiye_ops'
+STATUS_LABELS = {'new': '待处理', 'triaged': '处理中', 'resolved': '已回复（人工标记）', 'rejected': '已归档'}
 
 
 def password_hash(password, salt):
@@ -97,7 +98,7 @@ def hidden(name, value):
 def handle(handler, post=False):
     operators = handler.server.operators
     if not operators: handler.error('not_found', 404); return
-    if handler.path not in {'/ops', '/ops/login', '/ops/logout', '/ops/metrics', '/ops/feedback', '/ops/status', '/ops/delete'}:
+    if handler.path not in {'/ops', '/ops/login', '/ops/logout', '/ops/metrics', '/ops/feedback', '/ops/status', '/ops/delete', '/ops/note', '/ops/overview', '/ops/progress'}:
         handler.error('not_found', 404); return
     token, session = operators.session(handler.headers.get('Cookie'))
     values = {}
@@ -111,7 +112,7 @@ def handle(handler, post=False):
             handler.error('form_required', 415); return
         try:
             length = int(handler.headers.get('Content-Length', '0'))
-            if not 0 < length <= 4096: raise ValueError()
+            if not 0 < length <= 24576: raise ValueError()
             values = parse_qs(handler.rfile.read(length).decode(), keep_blank_values=True, max_num_fields=5)
             if any(len(v) != 1 for v in values.values()): raise ValueError()
             values = {k: v[0] for k, v in values.items()}
@@ -130,30 +131,71 @@ def handle(handler, post=False):
         if handler.path == '/ops/logout' and set(values) == {'csrf'}:
             operators.logout(token); redirect(handler, '/ops/login', f'{COOKIE}=; HttpOnly; SameSite=Strict; Path=/ops; Max-Age=0'); return
         if session['role'] != 'feedback': handler.error('forbidden', 403); return
-        if handler.path not in {'/ops/status', '/ops/delete'}: handler.error('not_found', 404); return
-        expected = {'csrf', 'id', 'status'} if handler.path == '/ops/status' else {'csrf', 'id', 'confirm'}
+        if handler.path not in {'/ops/status', '/ops/delete', '/ops/note'}: handler.error('not_found', 404); return
+        expected = {'csrf', 'id', 'status'} if handler.path == '/ops/status' else {'csrf', 'id', 'note'} if handler.path == '/ops/note' else {'csrf', 'id', 'confirm'}
         if set(values) != expected or not values['id'].startswith('F-') or len(values['id']) != 38:
             handler.error('invalid_form', 400); return
         if handler.path == '/ops/delete' and values['confirm'] != 'delete': handler.error('confirmation_required', 422); return
-        try: admin.change(handler.server.store.directory / 'feedback.sqlite3', values['id'], values.get('status'))
-        except ValueError: handler.error('invalid_status', 422); return
+        try:
+            if handler.path == '/ops/note': result = admin.set_note(handler.server.store.directory / 'feedback.sqlite3', values['id'], values['note'])
+            else: result = admin.change(handler.server.store.directory / 'feedback.sqlite3', values['id'], values.get('status'))
+        except ValueError: handler.error('invalid_note' if handler.path == '/ops/note' else 'invalid_status', 422); return
+        if not result['changed']: handler.error('not_found', 404); return
         redirect(handler, '/ops/feedback'); return
     role = session['role']
-    if handler.path == '/ops': redirect(handler, '/ops/' + role); return
-    if handler.path != '/ops/' + role: handler.error('forbidden', 403); return
+    if handler.path == '/ops': redirect(handler, '/ops/overview'); return
+    if handler.path not in {'/ops/overview', '/ops/progress', '/ops/' + role}: handler.error('forbidden', 403); return
     logout = '<form method="post" action="/ops/logout">' + hidden('csrf', session['csrf']) + '<button>退出登录</button></form>'
+    navigation = '<nav><a href="/ops/overview">运营总览</a> | <a href="/ops/progress">项目进展</a> | <a href="/ops/' + role + '">' + ('统计明细' if role == 'metrics' else '反馈工作台') + '</a></nav>'
+    if handler.path == '/ops/overview':
+        overview(handler, navigation + logout); return
+    if handler.path == '/ops/progress':
+        progress_page(handler, navigation + logout); return
     if role == 'metrics':
         summary = admin.metrics(handler.server.store.directory / 'metrics.sqlite3')
-        page(handler, '同意样本统计', '<p>匿名实例不是人数；下载点击不是安装。仅含自愿同意且成功上报的样本，不是完整转化漏斗。保留90天。</p><pre>' + escape(json.dumps(summary, ensure_ascii=False, indent=2)) + '</pre>' + logout); return
+        page(handler, '同意样本统计', navigation + '<p>匿名实例不是人数；下载点击不是安装。仅含自愿同意且成功上报的样本，不是完整转化漏斗。保留90天。</p><pre>' + escape(json.dumps(summary, ensure_ascii=False, indent=2)) + '</pre>' + logout); return
     rows = admin.feedback(handler.server.store.directory / 'feedback.sqlite3', True)['feedback']
-    parts = ['<p>仅显示最近100条。自填邮箱未验证；无自动邮件。90天保留，可按编号删除。反馈可能含私人信息，请勿复制到公开渠道。</p>']
+    field_labels = {'created_at': '提交时间', 'category': '类别', 'message': '反馈说明', 'email': '邮箱（自填未验证）', 'version': '版本', 'platform': '平台', 'status': '处理状态', 'note': '内部备注', 'updated_at': '处理更新时间'}
+    parts = [navigation + '<p>仅显示最近100条。自填邮箱未验证；无自动邮件。90天保留，可按编号删除。反馈可能含私人信息，请勿复制到公开渠道。</p>']
     for row in rows:
         parts.append('<article><h2>' + escape(row['id']) + '</h2><dl>')
-        for key in ['created_at', 'category', 'message', 'email', 'version', 'platform', 'status']:
-            parts.append('<dt>' + key + '</dt><dd><pre>' + escape(str(row[key] or '')) + '</pre></dd>')
-        parts.append('</dl><form method="post" action="/ops/status">' + hidden('csrf', session['csrf']) + hidden('id', row['id']) + '<label>状态<select name="status">' + ''.join('<option' + (' selected' if s == row['status'] else '') + '>' + s + '</option>' for s in ['new', 'triaged', 'resolved', 'rejected']) + '</select></label><button>更新</button></form>')
+        for key in ['created_at', 'category', 'message', 'email', 'version', 'platform', 'status', 'note', 'updated_at']:
+            parts.append('<dt>' + field_labels[key] + '</dt><dd><pre>' + escape(STATUS_LABELS.get(row[key], str(row[key])) if key == 'status' else str(row[key] or ('匿名（未留联系方式）' if key == 'email' else ''))) + '</pre></dd>')
+        parts.append('</dl><form method="post" action="/ops/status">' + hidden('csrf', session['csrf']) + hidden('id', row['id']) + '<label>状态<select name="status">' + ''.join('<option value="' + s + '"' + (' selected' if s == row['status'] else '') + '>' + STATUS_LABELS[s] + '</option>' for s in ['new', 'triaged', 'resolved', 'rejected']) + '</select></label><button>更新</button></form>')
+        parts.append('<form method="post" action="/ops/note">' + hidden('csrf', session['csrf']) + hidden('id', row['id']) + '<label>内部备注（最多2000字，不自动发送给反馈者）<textarea name="note" maxlength="2000" rows="3">' + escape(row['note']) + '</textarea></label><button>保存备注</button></form>')
         parts.append('<form method="post" action="/ops/delete">' + hidden('csrf', session['csrf']) + hidden('id', row['id']) + '<label><input required type="checkbox" name="confirm" value="delete">确认永久删除</label><button>删除此反馈</button></form></article>')
     page(handler, '反馈处理', ''.join(parts) + logout)
+
+
+def overview(handler, navigation):
+    summary = admin.overview(handler.server.store.directory)
+    snapshot = progress.load(handler.server.progress_file)
+    version = snapshot['snapshot']['public_version'] if snapshot['snapshot'] else '未核对（未配置有效进展快照）'
+    totals = summary['totals']
+    labels = {'download_clicks': '同意样本下载点击', 'consenting_instances': '新同意匿名实例', 'history_mode_instances': '模式首次开启实例', 'pending_feedback': '待处理反馈（待处理+处理中）'}
+    parts = [navigation, '<p>当前对外版本（维护者手动核对）：' + escape(version) + '</p><p>页面更新时间：' + escape(summary['generated_at']) + '；手动刷新读取最新数据。实例不是人数，点击不是安装；只反映自报同意样本，不代表完整转化。无自动发信。</p><dl>']
+    for key, label in labels.items(): parts.append('<dt>' + label + '</dt><dd>' + str(totals[key]) + '</dd>')
+    parts.append('</dl><h2>数据源与接收时刻</h2><p>已连接表示本地接收库可读，不表示已接通生产流量；暂无样本与未连接分别展示。</p><table><tr><th>来源</th><th>连接</th><th>最近收到样本</th></tr>')
+    names = {'website': '官网点击接收库', 'extension': '扩展同意样本接收库', 'feedback': '反馈接收库', 'cloudflare': 'Cloudflare', 'store': '浏览器商店', 'social': '社交平台'}
+    for source in summary['sources']:
+        connected = source['state'] == 'connected'
+        parts.append('<tr><td>' + names[source['name']] + '</td><td>' + ('已连接（本地）' if connected else '未连接') + '</td><td>' + escape(source['last_received_at'] or ('暂无已接收样本' if connected else '—')) + '</td></tr>')
+    parts.append('</table><details><summary>来源结构（不含个人信息）</summary><pre id="ops-source-data">' + escape(json.dumps(summary['sources'], ensure_ascii=False)) + '</pre></details>')
+    # Only aggregates are shared across roles; no feedback text/contact/note here.
+    page(handler, '运营总览', ''.join(parts))
+
+
+def progress_page(handler, navigation):
+    result = progress.load(handler.server.progress_file)
+    if not result['snapshot']:
+        page(handler, '项目进展', navigation + '<p>' + ('未连接：未配置手动进展快照。' if result['state'] == 'not_connected' else '快照不可用：请维护者核对私有文件权限与格式。') + '不会扫描或上传工作区。</p>'); return
+    value = result['snapshot']
+    states = {'planned': '计划中', 'in_progress': '进行中', 'blocked': '阻塞', 'done': '已完成'}
+    parts = [navigation, '<p>手动维护快照，非实时自动同步。快照时间：' + escape(value['updated_at']) + '；维护来源：' + escape(value['maintainer']) + '</p><h2>当前目标</h2><p>' + escape(value['goal']) + '</p><ul>']
+    for item in value['milestones']: parts.append('<li>' + escape(item['name']) + '：' + states[item['status']] + '</li>')
+    parts.append('</ul><p>内部看板引用：' + escape(value['board_ref']) + '（仅引用，不读取工作区文件）</p>')
+    if value.get('board_url'): parts.append('<a target="_blank" rel="noopener noreferrer" href="' + escape(value['board_url'], quote=True) + '">打开维护者指定内部看板</a>')
+    page(handler, '项目进展', ''.join(parts))
 
 
 def main():
