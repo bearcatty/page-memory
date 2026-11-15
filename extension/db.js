@@ -1,3 +1,4 @@
+import {uiText, uiHtml} from "./i18n.js";
 import {mergeTabMetadata, removeRedirectEvent, tabStopKey} from "./tab-memory.js";
 let connection;
 export function openDatabase() {
@@ -17,7 +18,7 @@ export function openDatabase() {
       resolve(db);
     };
     request.onerror = () => { connection = undefined; reject(request.error); };
-    request.onblocked = () => { connection = undefined; reject(new Error("请关闭旧版拾页页面，然后重新打开")); };
+    request.onblocked = () => { connection = undefined; reject(new Error(uiText("请关闭旧版拾页页面，然后重新打开"))); };
   });
   return connection;
 }
@@ -51,7 +52,7 @@ export async function mutatePage(id, change, {capture = false, explicit = false}
     };
     tx.oncomplete = () => resolve(result);
     tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error || new Error("保存已取消"));
+    tx.onabort = () => reject(tx.error || new Error(uiText("保存已取消")));
   });
 }
 export async function importPages(records) {
@@ -122,6 +123,6 @@ export async function saveTabMetadata(event, {from = null, explicit = false} = {
     }
     tx.oncomplete = () => resolve(result);
     tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error || new Error("标签保存已取消"));
+    tx.onabort = () => reject(tx.error || new Error(uiText("标签保存已取消")));
   });
 }

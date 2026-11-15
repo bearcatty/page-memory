@@ -137,3 +137,10 @@ npm run package       # 产出 artifacts/page-memory-*.zip（勿把 zip 提交�
 - 默认无host权限仍是硬约束；反馈请求只在实际用户动作申请精确API站点，不改全站正文权限模型。HEADLESS=1 npm run smoke:beta为本地协议fixture；真实后端持久化/鉴权由独立测试提供，不混称产品通过。
 
 清空还会为当时仍开的普通标签建立本机URL指纹停止标记（不保存未入库URL原文），防止暂停期间未入库的旧标签在继续后回填；明确重新收下或手动保存才解除。
+
+## zh-CN / en localization
+
+- Prefer local authored `uiText`/`uiHtml` catalogs; interpolated user titles/body/URLs/tags are data and must remain original. Initial-document localization must run before private data is rendered; never observe/translate private DOM.
+- `shiye-ui-language` is an independent local UI preference, never a capture/consent switch. All record times remain numeric; display, Yesterday, filters and filenames use the user's local calendar consistently.
+- Build both website languages and verify their links/CSP/feedback root. Native manifest `_locales` use approved privacy facts, max132 description characters. No network translation SDK/service or new permission.
+- Use isolated headless localization smoke and targeted tests; do not rerun unrelated core/service suites for copy changes. Existing store/public-unpacked identities and frozen candidate lines stay separate.

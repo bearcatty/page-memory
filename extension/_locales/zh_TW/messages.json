@@ -1,0 +1,11 @@
+{
+  "extensionName": {
+    "message": "拾页 · 浏览记忆"
+  },
+  "extensionDescription": {
+    "message": "主动开启历史标签，关后找回未读链接；可单独授权前台正文保存。浏览记录仅存本机；自愿反馈与经同意的统计会联网。"
+  },
+  "actionTitle": {
+    "message": "拾页 · 点击保存当前页"
+  }
+}

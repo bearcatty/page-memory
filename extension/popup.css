@@ -20,3 +20,5 @@ button{font:inherit;font-size:11px;cursor:pointer;border:0;background:#7464e9;co
 button:focus-visible{outline:2px solid #aaa0de;outline-offset:2px}
 footer{margin-top:19px;text-align:center;font-size:9px;color:#bdafc5}
 footer a{color:#8f7db4}
+
+.language-setting{display:flex;align-items:center;gap:.5rem;justify-content:flex-end;font-size:12px;padding:.4rem .8rem;min-width:0}.language-setting select{max-width:180px;padding:.25rem;border:1px solid #ddd;border-radius:6px;background:white;color:#292735}html[lang="en"] button,html[lang="en"] label{overflow-wrap:anywhere}html[lang="en"] .sidebar{min-width:230px}html[lang="en"] .card-tags{flex-wrap:wrap}

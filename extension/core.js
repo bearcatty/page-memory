@@ -1,3 +1,4 @@
+import {uiText,uiHtml} from "./i18n.js";
 export const DEFAULT_SETTINGS = Object.freeze({
   paused: false,
   tabMemoryEnabled: false,
@@ -8,7 +9,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
 
 export function canonicalUrl(raw) {
   const url = new URL(raw);
-  if (!["http:", "https:"].includes(url.protocol)) throw new Error("仅支持 HTTP(S) 网页");
+  if (!["http:", "https:"].includes(url.protocol)) throw new Error(uiText("仅支持 HTTP(S) 网页"));
   url.username = "";
   url.password = "";
   if (!/^#(?:!\/|\/)/.test(url.hash)) url.hash = "";
@@ -32,7 +33,7 @@ export function normalizeDomains(text) {
       const url = new URL(input.includes("://") ? input : `https://${input}`);
       if (!url.hostname.includes(".") && url.hostname !== "localhost") throw new Error();
       return url.hostname.toLowerCase();
-    } catch { throw new Error(`域名格式不正确：${value}`); }
+    } catch { throw new Error(uiHtml`域名格式不正确：${value}`); }
   }))];
 }
 

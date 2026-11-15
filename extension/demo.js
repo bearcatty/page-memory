@@ -1,3 +1,4 @@
+import {currentLanguage} from "./i18n.js";
 import {mergeCapture} from "./core.js";
 
 export function demoPages() {
@@ -12,7 +13,15 @@ export function demoPages() {
     ["从想法到产品：先验证一个真实的问题", "https://example.com/start-small", "商业", "创业早期最有价值的进展，是证明有人确实需要你解决的问题。先找到一小群目标用户，观察他们目前怎样完成任务，再用简单产品验证改进。\n注册数不能替代持续使用，功能数量也不能替代真正节省的时间。把指标落在具体任务上，更容易判断产品是否创造了价值。\n用连续两周的实际使用，衡量找回信息的成功率、用户回访和付费意愿。", "↗"],
     ["为专注留一点空间", "https://example.com/slow-reading", "阅读生活", "在信息流中保留专注，意味着主动选择阅读的节奏。每天留出一段没有打断的时间，认真阅读一篇文章，比浏览几十条标题更能留下记忆。\n阅读之后，写下一个问题或一句自己的想法。知识和生活之间的联系，常常从这个小动作开始。\n回顾不是复习所有内容，而是重新遇见那些曾让你停下来思考的片刻。", "☷"],
   ];
-  return items.map(([title, url, topic, text], i) => {
+  const english = [
+    ["Build your second brain: make knowledge useful", "https://example.com/second-brain", "Product design", "The purpose of knowledge management is to find information when you need it, rather than collect more of it. A useful system lowers the effort of saving and helps ideas connect.\nWe read many pages every day and often forget to bookmark the ones that later matter. Keeping content with its source and time makes it easier to reuse in a new task.\nOrganize around projects, retain context and revisit passages that sparked an idea. Do not let perfect categories stop you from saving.", "◎"],
+    ["Building effective agents: workflows and autonomy", "https://example.com/effective-agents", "AI", "Start with the simplest workflow when building an AI agent. Define the goal and feedback before adding autonomous decisions. Small steps are easier to evaluate than a complex architecture.\nWorkflows follow predefined paths; agents choose steps dynamically. The right choice depends on predictability and actual benefit.\nClear tool interfaces, traceable actions and evaluation on real tasks are essential. Reliability grows through small, verified improvements.", "✳"],
+    ["Good interfaces let you forget the interface", "https://example.com/quiet-interface", "Product design", "Design helps people finish their tasks. Remove unnecessary choices and organize information with a clear hierarchy so complex features have a simple entry point.\nColor, spacing and type create a rhythm. Leave room for content and make important actions easy to discover.\nFor a reading product, reading should stay in focus. Saving, organizing and review can happen quietly in the background.", "◒"],
+    ["Chrome extension development: understanding Manifest V3", "https://example.com/manifest-v3", "Development", "Chrome extension service workers are event-driven and may stop at any time. Important state belongs in persistent storage.\nContent scripts can read authorized page DOM while the worker coordinates saving and notifications. Messaging extracted text to IndexedDB supports larger articles.\nAutomatic capture must also handle dynamic pages, repeated navigation and revoked permissions. Permission checks belong at each real write boundary.", "⌘"],
+    ["From idea to product: validate a real problem first", "https://example.com/start-small", "Business", "Early progress means proving that someone needs the problem solved. Find a small audience, observe how they work and use a simple product to test the improvement.\nSign-ups do not replace sustained use, and feature counts do not replace time saved. Measure specific tasks to learn whether the product creates value.\nObserve repeated use to measure recall success, return visits and willingness to pay. Keep your claims close to actual evidence.", "↗"],
+    ["Leave room for focused reading", "https://example.com/slow-reading", "Reading", "Focus means choosing your reading pace in a fast-moving feed. An uninterrupted article can leave a stronger memory than skimming dozens of headlines.\nAfter reading, write down a question or idea in your own words. Small actions help connect knowledge to everyday life.\nReview is not just revision. It is another encounter with the passages that once made you pause and think.", "☷"],
+  ];
+  return (currentLanguage() === "en" ? english : items).map(([title, url, topic, text], i) => {
     const page = mergeCapture(undefined, {title, url, text, navigationId: `demo-${i}`}, yesterday.getTime() + i * 600000);
     return {...page, topics: [topic], starred: i === 0, demo: true};
   });

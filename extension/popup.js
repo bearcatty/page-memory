@@ -1,5 +1,8 @@
+import {uiText, uiHtml, initLanguage, localizeInitialDocument, formatLocalDate, currentLanguage} from "./i18n.js";
 import {DEFAULT_SETTINGS, localDateKey, visitedOn, canonicalUrl, isExcluded} from "./core.js";
 import {allPages} from "./db.js";
+await initLanguage();
+localizeInitialDocument();
 const $ = (id) => document.getElementById(id);
 const origins = ["http://*/*", "https://*/*"];
 let config, hostGranted = false, busy = false;
@@ -11,43 +14,43 @@ async function refresh() {
   $("grant").hidden = hostGranted;
   $("revoke").hidden = !hostGranted;
   $("mode-copy").textContent = hostGranted
-    ? config.paused ? "网站权限已授予，保存仍暂停。点击「继续保存」后才会自动记录。" : "授权已生效。前台打开网页后自动留住正文；可暂停、排除网站或关闭此权限。"
-    : config.paused ? "点击保存已暂停。授予网站权限也会保留暂停；点击「继续保存」才恢复。" : "授权一次，以后浏览时自动保存。不开启也可点击保存当前页，内容始终留在本机。";
-  $("history-mode-copy").textContent = config.tabMemoryEnabled ? config.paused ? "历史标签已开启，当前随全局暂停" : "历史标签已开启 · 仅链接元数据，本机保存" : "历史标签默认关闭，可单独开启；不需要全站正文授权";
+    ? config.paused ? uiText("网站权限已授予，保存仍暂停。点击「继续保存」后才会自动记录。") : uiText("授权已生效。前台打开网页后自动留住正文；可暂停、排除网站或关闭此权限。")
+    : config.paused ? uiText("点击保存已暂停。授予网站权限也会保留暂停；点击「继续保存」才恢复。") : uiText("授权一次，以后浏览时自动保存。不开启也可点击保存当前页，内容始终留在本机。");
+  $("history-mode-copy").textContent = config.tabMemoryEnabled ? config.paused ? uiText("历史标签已开启，当前随全局暂停") : uiText("历史标签已开启 · 仅链接元数据，本机保存") : uiText("历史标签默认关闭，可单独开启；不需要全站正文授权");
   $("total").textContent = pages.length;
   $("today").textContent = pages.filter((r) => visitedOn(r, localDateKey())).length;
-  $("pause").textContent = config.paused ? "继续保存" : "暂停保存";
+  $("pause").textContent = config.paused ? uiText("继续保存") : uiText("暂停保存");
   $("dot").style.background = config.paused ? "#c9a96a" : hostGranted ? "#7bab95" : "#8f7db4";
-  $("status-label").textContent = config.paused ? hostGranted ? "自动记录 · 已暂停" : "点击保存 · 已暂停" : hostGranted ? "全站自动记录已开启" : "手动保存模式";
+  $("status-label").textContent = config.paused ? hostGranted ? uiText("自动记录 · 已暂停") : uiText("点击保存 · 已暂停") : hostGranted ? uiText("全站自动记录已开启") : uiText("手动保存模式");
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-  let text = "打开普通网页即可保存";
+  let text = uiText("打开普通网页即可保存");
   try {
     const url = canonicalUrl(tab.url);
     const saved = pages.find((p) => p.id === url);
-    text = isExcluded(url, config.excludedDomains) ? "此网站已排除，不会保存" : saved
-      ? `当前网页已留住 · ${saved.captureStatus === "article" ? "正文存档" : "仅链接或短内容"}`
-      : hostGranted ? "尚未保存，前台停留片刻；也可立即保存" : "点击保存当前页，或开启自动记录";
-  } catch { text = "此页面无法采集，请打开普通网页"; }
-  message(config.paused ? "已停止保存，点击继续可恢复" : text);
+    text = isExcluded(url, config.excludedDomains) ? uiText("此网站已排除，不会保存") : saved
+      ? uiHtml`当前网页已留住 · ${saved.captureStatus === "article" ? uiText("正文存档") : uiText("仅链接或短内容")}`
+      : hostGranted ? uiText("尚未保存，前台停留片刻；也可立即保存") : uiText("点击保存当前页，或开启自动记录");
+  } catch { text = uiText("此页面无法采集，请打开普通网页"); }
+  message(config.paused ? uiText("已停止保存，点击继续可恢复") : text);
 }
 async function perform(action) {
   if (busy) return;
   busy = true;
   document.querySelectorAll("button").forEach((button) => { button.disabled = true; });
-  try { await action(); } catch (error) { message(`操作失败：${error.message}`); }
+  try { await action(); } catch (error) { message(uiHtml`操作失败：${error.message}`); }
   finally { busy = false; document.querySelectorAll("button").forEach((button) => { button.disabled = false; }); }
 }
 async function saveCurrent() {
-  message("正在提取并保存正文…");
+  message(uiText("正在提取并保存正文…"));
   const response = await chrome.runtime.sendMessage({type: "CAPTURE_ACTIVE_TAB"});
-  if (!response?.ok) throw new Error(response?.error || "页面未保存，请重试");
+  if (!response?.ok) throw new Error(response?.error || uiText("页面未保存，请重试"));
   if (response.skipped) {
-    message(({excluded: "此网站已排除，不会采集", paused: "保存已暂停", navigation: "页面已跳转，请重新保存"})[response.reason] || "本次未保存，请重试");
+    message(({excluded: uiText("此网站已排除，不会采集"), paused: uiText("保存已暂停"), navigation: uiText("页面已跳转，请重新保存")})[response.reason] || uiText("本次未保存，请重试"));
     return;
   }
-  if (!response.saved) throw new Error("未收到写入完成回执");
+  if (!response.saved) throw new Error(uiText("未收到写入完成回执"));
   await refresh();
-  message(response.captureStatus === "article" ? "保存完成 ✓ 正文已留在本机" : "链接已保存，未提取到完整正文");
+  message(response.captureStatus === "article" ? uiText("保存完成 ✓ 正文已留在本机") : uiText("链接已保存，未提取到完整正文"));
 }
 $("save").onclick = () => void perform(saveCurrent);
 $("open").onclick = () => void perform(async () => { await chrome.tabs.create({url: chrome.runtime.getURL("app.html")}); window.close(); });
@@ -57,17 +60,17 @@ $("grant").onclick = () => {
   // Start permission request synchronously inside the user's click.
   const request = chrome.permissions.request({origins});
   void perform(async () => {
-    if (!(await request)) { message(config.paused ? "未授予网站权限，保存仍暂停" : "未开启自动记录。你仍可手动保存当前页。"); return; }
+    if (!(await request)) { message(config.paused ? uiText("未授予网站权限，保存仍暂停") : uiText("未开启自动记录。你仍可手动保存当前页。")); return; }
     await chrome.runtime.sendMessage({type: "REQUEST_HOST_ACCESS"});
     await refresh();
-    message(config.paused ? "已授予网站权限，保存仍暂停；点击「继续保存」后恢复" : "自动记录已开启 ✓ 无需再点击收藏");
+    message(config.paused ? uiText("已授予网站权限，保存仍暂停；点击「继续保存」后恢复") : uiText("自动记录已开启 ✓ 无需再点击收藏"));
   });
 };
 $("revoke").onclick = () => void perform(async () => {
   const result = await chrome.runtime.sendMessage({type: "REVOKE_HOST_ACCESS"});
-  if (!result?.ok) throw new Error(result?.error || "无法关闭权限");
-  await refresh(); message("自动记录已关闭，已有存档保留在本机");
+  if (!result?.ok) throw new Error(result?.error || uiText("无法关闭权限"));
+  await refresh(); message(uiText("自动记录已关闭，已有存档保留在本机"));
 });
-$("privacy").href = "https://shiye.app/privacy/";
+$("privacy").href = currentLanguage() === "en" ? "https://shiye.app/en/privacy/" : "https://shiye.app/privacy/";
 chrome.runtime.onMessage.addListener((event) => { if (event.type === "PAGE_SAVED" && !busy) void refresh().catch(() => {}); });
 void perform(async () => { await refresh(); if (!hostGranted && !config.paused) await saveCurrent(); });

@@ -1,3 +1,9 @@
+import {LANGUAGE_KEY, resolveLanguage} from './i18n.js';
+const hasEnglishPath=location.pathname.startsWith('/en/');
+let preferred='auto';try{preferred=localStorage.getItem(LANGUAGE_KEY)||'auto';}catch{}
+if (!hasEnglishPath && resolveLanguage(preferred)==='en') location.replace('/en'+location.pathname+location.search+location.hash);
+for(const link of document.querySelectorAll('[data-language]'))link.addEventListener('click',()=>{try{localStorage.setItem(LANGUAGE_KEY,link.dataset.language);}catch{}});
+import {uiText, uiHtml} from "./i18n.js";
 const header = document.querySelector(".site-header");
 const row = document.querySelector(".header-inner");
 const menu = document.querySelector("#site-menu");
@@ -49,9 +55,9 @@ search?.addEventListener("input", () => {
   document.querySelector("#preview-empty").hidden = cards.some((card) => !card.hidden);
 });
 const illustrations = {
-  save: `<p class="visual-label">一次阅读，留下完整线索</p><div class="saved-document"><span class="document-icon" aria-hidden="true">▤</span><small>正文存档</small><h3>Chrome 插件的自动保存机制</h3><p>页面授权之后，正文提取在本机完成。记录保留来源和访问时间，方便日后找到与核对。</p><div class="document-lines" aria-hidden="true"><i></i><i></i><i></i></div><div class="document-meta"><span>✓ 正文</span><span>✓ 原始来源</span><span>✓ 访问时间</span></div></div><span class="visual-footnote">功能示意 · 无需每次手动收藏</span>`,
-  search: `<p class="visual-label">只记得一小段，也有线索可循</p><div class="saved-document"><span class="document-icon" aria-hidden="true">⌕</span><small>搜索：自动保存</small><h3>Chrome 插件的自动保存机制</h3><p>“…页面授权之后，<mark>自动保存</mark>会把正文与访问时间留在本机，方便日后找到与核对…”</p><div class="document-lines" aria-hidden="true"><i></i><i></i><i></i></div><div class="document-meta"><span>正文关键词命中</span><span>昨天访问</span></div></div><span class="visual-footnote">功能示意 · 关键词检索与日期筛选</span>`,
-  review: `<p class="visual-label">昨天读过的，今天再遇见</p><div class="saved-document"><span class="document-icon" aria-hidden="true">✦</span><small>昨日回顾 · 正文精选</small><h3>好的界面，让内容成为主角</h3><p>“减少不必要的选择，让重要信息自然显现。给阅读留一点空间，才能让新的想法发生。”</p><div class="document-lines" aria-hidden="true"><i></i><i></i><i></i></div><div class="document-meta"><span>产品设计</span><span>来源可核对</span></div></div><span class="visual-footnote">功能示意 · 主题与正文摘录</span>`
+  save: uiHtml`<p class="visual-label">一次阅读，留下完整线索</p><div class="saved-document"><span class="document-icon" aria-hidden="true">▤</span><small>正文存档</small><h3>Chrome 插件的自动保存机制</h3><p>页面授权之后，正文提取在本机完成。记录保留来源和访问时间，方便日后找到与核对。</p><div class="document-lines" aria-hidden="true"><i></i><i></i><i></i></div><div class="document-meta"><span>✓ 正文</span><span>✓ 原始来源</span><span>✓ 访问时间</span></div></div><span class="visual-footnote">功能示意 · 无需每次手动收藏</span>`,
+  search: uiHtml`<p class="visual-label">只记得一小段，也有线索可循</p><div class="saved-document"><span class="document-icon" aria-hidden="true">⌕</span><small>搜索：自动保存</small><h3>Chrome 插件的自动保存机制</h3><p>“…页面授权之后，<mark>自动保存</mark>会把正文与访问时间留在本机，方便日后找到与核对…”</p><div class="document-lines" aria-hidden="true"><i></i><i></i><i></i></div><div class="document-meta"><span>正文关键词命中</span><span>昨天访问</span></div></div><span class="visual-footnote">功能示意 · 关键词检索与日期筛选</span>`,
+  review: uiHtml`<p class="visual-label">昨天读过的，今天再遇见</p><div class="saved-document"><span class="document-icon" aria-hidden="true">✦</span><small>昨日回顾 · 正文精选</small><h3>好的界面，让内容成为主角</h3><p>“减少不必要的选择，让重要信息自然显现。给阅读留一点空间，才能让新的想法发生。”</p><div class="document-lines" aria-hidden="true"><i></i><i></i><i></i></div><div class="document-meta"><span>产品设计</span><span>来源可核对</span></div></div><span class="visual-footnote">功能示意 · 主题与正文摘录</span>`
 };
 document.querySelectorAll("[data-preview]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -61,6 +67,6 @@ document.querySelectorAll("[data-preview]").forEach((button) => {
     });
     const visual = document.querySelector("#feature-visual");
     visual.innerHTML = illustrations[button.dataset.preview];
-    visual.setAttribute("aria-label", `${button.querySelector("strong").textContent}功能示意`);
+    visual.setAttribute("aria-label", uiHtml`${button.querySelector("strong").textContent}功能示意`);
   });
 });

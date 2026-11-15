@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "拾页 · 浏览记忆",
+  "name": "__MSG_extensionName__",
   "version": "0.4.0",
-  "description": "主动开启历史标签，关后找回未读链接；可单独授权前台正文保存。数据仅存本机。",
+  "description": "__MSG_extensionDescription__",
   "minimum_chrome_version": "120",
   "permissions": [
     "storage",
@@ -22,7 +22,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "拾页 · 点击保存当前页",
+    "default_title": "__MSG_actionTitle__",
     "default_popup": "popup.html"
   },
   "icons": {
@@ -32,5 +32,6 @@
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'"
-  }
+  },
+  "default_locale": "en"
 }

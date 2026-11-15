@@ -28,3 +28,11 @@ for (const name of await readdir(resolve(root, "extension"))) {
   if (name.endsWith(".js")) execFileSync(process.execPath, ["--check", resolve(root, "extension", name)]);
 }
 console.log("✓ Manifest V3 引用完整，默认无全站权限，JavaScript 语法通过，Readability 已打包。");
+
+if (manifest.default_locale) {
+  for (const locale of ['en','zh_CN','zh_TW']) {
+    const messages=JSON.parse(await readFile(resolve(root,'extension/_locales',locale,'messages.json'),'utf8'));
+    for (const key of ['extensionName','extensionDescription','actionTitle']) if (!messages[key]?.message) throw new Error(`Missing ${locale}.${key}`);
+    if ([...messages.extensionDescription.message].length>132) throw new Error(`Manifest description exceeds132 characters: ${locale}`);
+  }
+}

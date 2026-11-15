@@ -52,7 +52,7 @@ test("Feedback retry keeps the same request ID across client restarts and requir
  const form={category:"other",message:"Offline report",linkInstance:false};
  await assert.rejects(()=>h.client.submitFeedback(form));const requestId=h.values.betaFeedbackDraft.payload.request_id;assert.ok(requestId);
  offline=false;await h.client.submitFeedback(form);assert.equal(h.calls[1].body.request_id,requestId);assert.equal(h.values.betaFeedbackDraft,undefined);
- const malformed=harness({network:async(url,init,reply)=>reply({ok:true})});await assert.rejects(()=>malformed.client.submitFeedback(form),/真实反馈编号/);assert.ok(malformed.values.betaFeedbackDraft);
+ const malformed=harness({network:async(url,init,reply)=>reply({ok:true})});await assert.rejects(()=>malformed.client.submitFeedback(form),/真实反馈编号|real feedback reference/);assert.ok(malformed.values.betaFeedbackDraft);
 });
 test("Feedback rejects unknown fields, invalid email and invalid origins before sending",async()=>{
  const h=harness();await assert.rejects(()=>h.client.submitFeedback({category:"other",message:"hi",url:"https://private.test"}));
@@ -65,12 +65,12 @@ test("Feedback respects Retry-After while retaining the same pending request",as
  const h=harness({client:{now:()=>clock},network:async(url,init,reply)=>limited?{ok:false,status:429,headers:{get:()=>"120"}}:reply({ok:true,feedback_id:feedbackId})});
  const form={category:"other",message:"Rate limited report"};
  await assert.rejects(()=>h.client.submitFeedback(form));const id=h.values.betaFeedbackDraft.payload.request_id;
- await assert.rejects(()=>h.client.submitFeedback(form),/限流/);assert.equal(h.calls.length,1);
+ await assert.rejects(()=>h.client.submitFeedback(form),/限流|rate limited/i);assert.equal(h.calls.length,1);
  clock=120002;limited=false;await h.client.submitFeedback(form);assert.equal(h.calls[1].body.request_id,id);
 });
 
 test("A malformed API configuration disables optional networking without breaking local client construction",async()=>{
- const h=harness({client:{base:"http://external.test"}});assert.equal((await h.client.status()).configured,false);assert.match((await h.client.status()).error,/配置无效/);await h.client.flush();assert.equal(h.calls.length,0);
+ const h=harness({client:{base:"http://external.test"}});assert.equal((await h.client.status()).configured,false);assert.match((await h.client.status()).error,/配置无效|Invalid feedback service configuration/);await h.client.flush();assert.equal(h.calls.length,0);
 });
 test("Consent and queue cannot transfer to a different configured service origin",async()=>{
  const h=harness();await h.client.setConsent(true);
@@ -80,7 +80,7 @@ test("Consent and queue cannot transfer to a different configured service origin
 
 test("Deleted feedback 410 is permanent and never queued for background retry",async()=>{
  const h=harness({network:async()=>({ok:false,status:410,headers:{get:()=>null}})});
- await assert.rejects(()=>h.client.submitFeedback({category:"problem",message:"Synthetic deleted report"}),error=>error.retryable===false && /已被删除/.test(error.message) && /清除本机草稿/.test(error.message));
+ await assert.rejects(()=>h.client.submitFeedback({category:"problem",message:"Synthetic deleted report"}),error=>error.retryable===false && /已被删除|was deleted/.test(error.message) && /清除本机草稿|Clear local draft/.test(error.message));
  assert.equal(h.calls.length,1);assert.equal(h.values.betaFeedbackReceipt,undefined);
  assert.ok(h.values.betaFeedbackDraft.payload.request_id);
  await h.client.flush();

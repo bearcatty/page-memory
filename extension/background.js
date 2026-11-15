@@ -1,3 +1,4 @@
+import {uiText, uiHtml, initLanguage} from "./i18n.js";
 import {DEFAULT_SETTINGS, canonicalUrl, isExcluded, mergeCapture, yesterdayKey, visitedOn} from "./core.js";
 import {allPages, mutatePage, deleteAllPages, saveTabMetadata} from "./db.js";
 
@@ -5,6 +6,7 @@ import {BETA_API_BASE} from "./beta-config.js";
 import {createBetaClient, betaPlatform} from "./beta-client.js";
 import {safeTabUrl, tabObservation} from "./tab-memory.js";
 
+const localeReady = initLanguage();
 const beta = createBetaClient({storage: chrome.storage.local, fetcher: (...args) => fetch(...args), base: BETA_API_BASE,
   version: chrome.runtime.getManifest().version, platform: betaPlatform(navigator.userAgentData?.platform || navigator.platform),
   permission: (origin) => chrome.permissions.contains({origins: [`${origin}/*`]}),
@@ -59,12 +61,12 @@ async function injectActiveTabs() {
 }
 async function captureActiveTab() {
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-  if (!isHttpTab(tab)) return {ok: false, error: "此页面无法保存，请打开普通网页后重试"};
+  if (!isHttpTab(tab)) return {ok: false, error: uiText("此页面无法保存，请打开普通网页后重试")};
   const config = await settings();
   if (config.paused || clearing) return {ok: true, skipped: true, reason: "paused"};
   if (isExcluded(tab.url, config.excludedDomains)) return {ok: true, skipped: true, reason: "excluded"};
   const documentId = await injectCapture(tab);
-  if (!documentId) return {ok: false, error: "无法读取此页：请检查网站访问权限，或刷新页面后重试"};
+  if (!documentId) return {ok: false, error: uiText("无法读取此页：请检查网站访问权限，或刷新页面后重试")};
   const token = crypto.randomUUID();
   manualRequests.set(token, {tabId: tab.id, documentId, url: canonicalUrl(tab.url), expires: Date.now() + 30000});
   try {
@@ -73,18 +75,18 @@ async function captureActiveTab() {
       func: (manualToken) => globalThis.__shiyeCaptureNow?.(manualToken),
       args: [token],
     });
-    return result?.result || {ok: false, error: "页面发生了跳转，请重新保存"};
+    return result?.result || {ok: false, error: uiText("页面发生了跳转，请重新保存")};
   } catch (error) { return {ok: false, error: error.message}; }
   finally { manualRequests.delete(token); }
 }
 async function receiveCapture(payload, sender) {
-  if (sender.id !== chrome.runtime.id || !sender.tab || sender.tab.incognito || sender.frameId !== 0 || !sender.url) throw new Error("采集来源无效");
-  if (!payload || typeof payload.text !== "string" || typeof payload.title !== "string" || typeof payload.navigationId !== "string") throw new Error("网页内容格式无效");
+  if (sender.id !== chrome.runtime.id || !sender.tab || sender.tab.incognito || sender.frameId !== 0 || !sender.url) throw new Error(uiText("采集来源无效"));
+  if (!payload || typeof payload.text !== "string" || typeof payload.title !== "string" || typeof payload.navigationId !== "string") throw new Error(uiText("网页内容格式无效"));
   const config = await settings();
   if (clearing || config.paused) return {ok: true, skipped: true, reason: "paused"};
   if (isExcluded(sender.url, config.excludedDomains)) return {ok: true, skipped: true, reason: "excluded"};
   const source = canonicalUrl(payload.url);
-  if (new URL(source).origin !== new URL(sender.url).origin) throw new Error("网页来源不匹配");
+  if (new URL(source).origin !== new URL(sender.url).origin) throw new Error(uiText("网页来源不匹配"));
   const tab = await chrome.tabs.get(sender.tab.id);
   if (!isHttpTab(tab) || canonicalUrl(tab.url) !== source) return {ok: true, skipped: true, reason: "navigation"};
   const manual = manualRequests.get(payload.manualToken);
@@ -109,7 +111,7 @@ async function receiveCapture(payload, sender) {
 
 function tabMemoryError(error) {
   console.error("Tab memory:", error);
-  void chrome.storage.local.set({tabMemoryError: "历史标签保存失败，请检查存储空间并重新收下当前标签。"});
+  void chrome.storage.local.set({tabMemoryError: uiText("历史标签保存失败，请检查存储空间并重新收下当前标签。")});
 }
 async function observeTab(tab, info = {}, explicit = false) {
   const config = await settings();
@@ -149,15 +151,16 @@ async function collectOpenTabs(explicit = false) {
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (!message || typeof message.type !== "string") return;
   const task = async () => {
+    await localeReady;
     if (message.type === "CAPTURE_PAGE") return serializeWrite(() => receiveCapture(message.page, sender));
     if (message.type === "CAPTURE_ACCESS_STATUS") {
       const config = await settings();
       return {ok: true, auto: !clearing && !config.paused && !isExcluded(sender.url || "", config.excludedDomains) && await hasHostAccess()};
     }
-    if (!internal(sender)) throw new Error("仅扩展页面可执行此操作");
+    if (!internal(sender)) throw new Error(uiText("仅扩展页面可执行此操作"));
     if (message.type === "BETA_STATUS") return {ok: true, ...await beta.status()};
     if (message.type === "BETA_SET_CONSENT") {
-      if (typeof message.enabled !== "boolean") throw new Error("无效的统计选择");
+      if (typeof message.enabled !== "boolean") throw new Error(uiText("无效的统计选择"));
       const status = await beta.setConsent(message.enabled);
       if (message.enabled) {
         await chrome.alarms.create("beta-events", {periodInMinutes: 1});
@@ -168,7 +171,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message.type === "BETA_SUBMIT_FEEDBACK") return {ok: true, ...await beta.submitFeedback(message.form || {})};
     if (message.type === "BETA_CLEAR_DRAFT") { await beta.clearDraft(); return {ok: true}; }
     if (message.type === "SET_TAB_MEMORY") return serializeWrite(async () => {
-      if (typeof message.enabled !== "boolean") throw new Error("无效的历史标签设置");
+      if (typeof message.enabled !== "boolean") throw new Error(uiText("无效的历史标签设置"));
       const previous = await settings();
       await chrome.storage.local.set({settings: {...previous, tabMemoryEnabled: message.enabled}, tabMemoryError: ""});
       if (message.enabled && !previous.tabMemoryEnabled) void betaModeEnabled().catch(console.error);
@@ -177,7 +180,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message.type === "COLLECT_OPEN_TABS") return serializeWrite(() => collectOpenTabs(message.restoreDeleted === true));
     if (message.type === "OPEN_SAVED_TAB") {
       const saved = (await allPages()).find((page) => page.id === message.id);
-      if (!saved || !safeTabUrl(saved.url)) throw new Error("记录已删除或网址不可打开");
+      if (!saved || !safeTabUrl(saved.url)) throw new Error(uiText("记录已删除或网址不可打开"));
       await chrome.tabs.create({url: saved.url});
       return {ok: true};
     }
@@ -201,7 +204,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       } finally { clearing = false; }
     });
     if (message.type === "OPEN_LIBRARY") { await chrome.tabs.create({url: chrome.runtime.getURL("app.html")}); return {ok: true}; }
-    throw new Error("未知操作");
+    throw new Error(uiText("未知操作"));
   };
   task().then(respond).catch((error) => respond({ok: false, error: error.message}));
   return true;
@@ -251,7 +254,7 @@ async function dailyReview() {
   if ((await chrome.storage.local.get("lastReminded")).lastReminded === day) return;
   const count = (await allPages()).filter((r) => !r.archived && visitedOn(r, day)).length;
   if (!count) return;
-  await chrome.notifications.create("yesterday-review", {type: "basic", iconUrl: "icons/icon128.png", title: "拾页 · 昨日阅读回顾", message: `昨天的 ${count} 个网页已经为你留好。花一分钟，重新遇见值得记住的内容。`});
+  await chrome.notifications.create("yesterday-review", {type: "basic", iconUrl: "icons/icon128.png", title: uiText("拾页 · 昨日阅读回顾"), message: uiHtml`昨天的 ${count} 个网页已经为你留好。花一分钟，重新遇见值得记住的内容。`});
   await chrome.storage.local.set({lastReminded: day});
 }
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === "daily-review") dailyReview().catch(console.error); });
