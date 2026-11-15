@@ -351,7 +351,7 @@ async function render() {
     $("sample-link").hidden = true; $("demo-btn").hidden = true;
   } else if (!pages.length) {
     $("empty").querySelector("h2").textContent = config.paused ? "保存已暂停，恢复后开始积累" : "你的下一次阅读，就是第一段记忆";
-    $("empty").querySelector("p").textContent = hostGranted ? "打开一篇文章，在前台停留片刻后回到这里，正文与访问时间会自动出现。" : "先在上方开启自动记录，或打开一篇文章后点击工具栏「拾页」保存当前页。";
+    $("empty").querySelector("p").textContent = config.paused ? "保存已暂停，不会新增记录。先点击左下角「继续保存」，或在设置中开启「允许保存网页」并保存设置；之后按当前网站权限恢复点击保存或自动记录。" : hostGranted ? "打开一篇文章，在前台停留片刻后回到这里，正文与访问时间会自动出现。" : "先在上方开启自动记录，或打开一篇文章后点击工具栏「拾页」保存当前页。";
     $("sample-link").hidden = config.paused; $("demo-btn").hidden = false;
   }
 }
