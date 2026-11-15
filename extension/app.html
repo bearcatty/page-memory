@@ -46,7 +46,8 @@
       <p id="search-warning" class="search-warning" role="status" hidden></p>
       <div id="cards" class="cards"></div>
       <div id="pagination" class="pagination" hidden><p id="page-progress"></p><button id="load-more" class="secondary-button">加载更多内容</button></div>
-      <section class="empty" id="empty" hidden><span aria-hidden="true">⌑</span><h2>你的下一次阅读，就是第一段记忆</h2><p>默认点击工具栏「拾页」即可保存当前页。<br>开启全站自动后，打开网页短暂停留也会入库。</p><a id="sample-link" href="https://developer.chrome.com/docs/extensions" target="_blank" rel="noopener noreferrer" class="primary-button">打开一篇示例文章 ↗</a><button id="reset-results" class="secondary-button" hidden>清除搜索与筛选</button><button id="demo-btn" class="text-button">先看看管理页演示</button></section>
+      <details id="retrieval-guide" class="retrieval-guide" open hidden><summary>试一次真实找回：保存 → 搜索正文 → 核对来源</summary><ol><li>打开一篇普通网页文章，记下正文里一个较独特的短词。</li><li>点击工具栏「拾页」保存当前页，确认提示「正文已留在本机」。已开启自动记录且未暂停时，也可在前台停留后等待保存。</li><li>返回知识库，在搜索框输入刚才的正文短词，打开命中的存档。</li><li>核对正文、原网页链接与访问时间；「访问记录」中可查看保存的访问线索。仅链接或短内容不代表完整正文。</li></ol><p>这是你实际浏览文章的找回任务；下方管理页演示只使用示例内容。暂停时需先明确继续，授权本身不会恢复保存。</p></details>
+      <section class="empty" id="empty" hidden><span aria-hidden="true">⌑</span><h2>你的下一次阅读，就是第一段记忆</h2><p>默认点击工具栏「拾页」即可保存当前页。<br>开启全站自动后，打开网页短暂停留也会入库。</p><a id="sample-link" href="https://developer.chrome.com/docs/extensions" target="_blank" rel="noopener noreferrer" class="primary-button">打开一篇示例文章 ↗</a><button id="reset-results" class="secondary-button" hidden>清除搜索与筛选</button><button id="empty-archive" class="secondary-button" hidden>清除筛选并查看已归档</button><button id="demo-btn" class="text-button">先看看管理页演示</button></section>
       <footer>拾起读过的每一页，让灵感有处可寻。<span>LOCAL FIRST · BUILT FOR YOUR MEMORY</span></footer>
     </section>
   </main>
