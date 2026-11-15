@@ -78,6 +78,7 @@ class DeploymentTests(unittest.TestCase):
             config = deploy.render_config(root)
             self.assertIn(f'root * {root}', config)
             self.assertNotIn('/current', config)
+            self.assertIn('header Cache-Control "no-cache, no-transform"', config)
             self.assertIn('hide .htaccess _headers deploy-manifest.json', config)
             (root / '_headers').write_text(HEADERS + '  Server: injected\n')
             with self.assertRaisesRegex(ValueError, 'Unexpected header'):
@@ -85,6 +86,23 @@ class DeploymentTests(unittest.TestCase):
             (root / '_headers').write_text(HEADERS + '}\n')
             with self.assertRaises(ValueError):
                 deploy.render_config(root)
+
+    def test_health_requires_no_transform_even_when_content_matches(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); site(root)
+            headers = {'content-security-policy': "default-src 'self'; script-src 'self' 'sha256-abc='",
+                       'cache-control': 'no-cache'}
+            with patch.object(deploy, 'request', return_value=(200, headers, (root / 'index.html').read_bytes())):
+                with self.assertRaisesRegex(RuntimeError, 'Missing cache/integrity directives'):
+                    deploy.health(root, public=True)
+
+    def test_health_still_rejects_cdn_transformed_content(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); site(root)
+            transformed = b'<html><a href="/cdn-cgi/l/email-protection">feedback</a></html>'
+            with patch.object(deploy, 'request', return_value=(200, {'cache-control': 'no-cache, no-transform'}, transformed)):
+                with self.assertRaisesRegex(RuntimeError, 'Wrong Cloudflare content: / .*expected SHA256'):
+                    deploy.health(root, public=True)
 
     def test_failed_activation_restores_config_and_current(self):
         with tempfile.TemporaryDirectory() as temp:
