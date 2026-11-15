@@ -92,6 +92,9 @@ class Store:
         with self.connect('metrics') as db:
             db.execute('CREATE TABLE IF NOT EXISTS events (event_id TEXT PRIMARY KEY, instance_hash TEXT NOT NULL, name TEXT NOT NULL, version TEXT NOT NULL, platform TEXT, created_at TEXT NOT NULL, payload_hash TEXT NOT NULL, UNIQUE(instance_hash,name))')
             db.execute('CREATE TABLE IF NOT EXISTS clicks (click_id TEXT PRIMARY KEY, version TEXT NOT NULL, created_at TEXT NOT NULL)')
+            # Count semantics and acknowledged ID history are separate constraints.
+            db.execute('CREATE TABLE IF NOT EXISTS event_receipts (event_id TEXT PRIMARY KEY, payload_hash TEXT NOT NULL, created_at TEXT NOT NULL)')
+            db.execute('INSERT OR IGNORE INTO event_receipts SELECT event_id,payload_hash,created_at FROM events')
         self.purge()
 
     @contextmanager
@@ -160,11 +163,17 @@ class Store:
         accepted = duplicates = 0
         with self.lock, self.connect('metrics') as db:
             db.execute('BEGIN IMMEDIATE'); self.quota()
-            if db.execute('SELECT COUNT(*) FROM events').fetchone()[0] + len(clean) > 100000: raise Rejected('capacity', 503)
             for event, hashed in clean:
-                old = db.execute('SELECT payload_hash FROM events WHERE event_id=?', (event['event_id'],)).fetchone()
+                old = db.execute('SELECT payload_hash FROM event_receipts WHERE event_id=?', (event['event_id'],)).fetchone()
                 if old and old[0] != hashed: raise Rejected('idempotency_conflict', 409)
-                cursor = db.execute('INSERT OR IGNORE INTO events VALUES (?,?,?,?,?,?,?)', (event['event_id'], instance, event['name'], event['version'], event.get('platform'), dt.datetime.now(dt.timezone.utc).isoformat(), hashed))
+                if old:
+                    duplicates += 1
+                    continue
+                if db.execute('SELECT COUNT(*) FROM event_receipts').fetchone()[0] >= 100000: raise Rejected('capacity', 503)
+                received = dt.datetime.now(dt.timezone.utc).isoformat()
+                cursor = db.execute('INSERT OR IGNORE INTO events VALUES (?,?,?,?,?,?,?)', (event['event_id'], instance, event['name'], event['version'], event.get('platform'), received, hashed))
+                # Also commit IDs acknowledged as semantic duplicates, atomically.
+                db.execute('INSERT INTO event_receipts VALUES (?,?,?)', (event['event_id'], hashed, received))
                 if cursor.rowcount: accepted += 1
                 else: duplicates += 1
         return 200, {'ok': True, 'accepted': accepted, 'duplicates': duplicates}
@@ -182,7 +191,7 @@ class Store:
     def purge(self):
         cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=RETENTION_DAYS)).isoformat()
         with self.lock:
-            for name, tables in [('feedback', ['feedback']), ('metrics', ['events', 'clicks'])]:
+            for name, tables in [('feedback', ['feedback']), ('metrics', ['events', 'clicks', 'event_receipts'])]:
                 with self.connect(name) as db:
                     db.execute('PRAGMA secure_delete=ON')
                     for table in tables: db.execute(f'DELETE FROM {table} WHERE created_at < ?', (cutoff,))

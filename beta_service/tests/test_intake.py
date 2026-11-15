@@ -67,6 +67,24 @@ class StoreTests(unittest.TestCase):
         for extra in [{'title': 'private'}, {'schema_version': True}, {'instance_id': 'hardware-fingerprint'}]:
             with self.assertRaises(Rejected): self.store.events(events(**extra))
 
+    def test_event_id_history_migration_and_retention(self):
+        original = events(); self.store.events(original)
+        # Upgrade an old metrics DB: existing counted IDs retain conflict protection.
+        with self.store.connect('metrics') as db: db.execute('DROP TABLE event_receipts')
+        self.store = Store(self.temp.name)
+        other = events(); other['events'] = original['events']
+        with self.assertRaisesRegex(Rejected, 'idempotency_conflict'): self.store.events(other)
+        alias = events(original['instance_id']); self.store.events(alias)
+        with self.store.connect('metrics') as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM event_receipts').fetchone()[0], 2)
+            old = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=91)).isoformat()
+            db.execute('UPDATE events SET created_at=?', (old,))
+            db.execute('UPDATE event_receipts SET created_at=?', (old,))
+        self.store.purge()
+        with self.store.connect('metrics') as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM event_receipts').fetchone()[0], 0)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM events').fetchone()[0], 0)
+
     def test_click_idempotency_and_metrics_dont_expose_feedback(self):
         self.store.feedback(fb(email='secret@example.invalid', message='PII synthetic'))
         click = {'schema_version': 1, 'click_id': uid(), 'version': '0.4.0'}
@@ -117,6 +135,24 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(status, 201); self.assertEqual(headers['Access-Control-Allow-Origin'], 'chrome-extension://' + 'a' * 32)
         with self.assertRaisesRegex(ValueError, 'outside'):
             LimitedServer(('127.0.0.1', 0), self.server.store, self.temp.name)
+
+    def test_semantic_duplicate_id_cannot_be_reused_after_restart_or_partial_batch(self):
+        first = events(); alias = events(first['instance_id'])
+        self.assertEqual(self.request('/api/v1/events', first)[2]['accepted'], 1)
+        self.assertEqual(self.request('/api/v1/events', alias)[2]['duplicates'], 1)
+        self.server.store = Store(self.temp.name)  # Durable ID history, not process-local memory.
+        self.assertEqual(self.request('/api/v1/events', alias)[2]['duplicates'], 1)
+        other = events(); reused = {**other, 'events': alias['events']}
+        self.assertEqual(self.request('/api/v1/events', reused)[0], 409)
+        for change in [{'name': 'history_mode_enabled'}, {'version': '0.3.2'}, {'platform': 'mac'}]:
+            altered = {**alias, 'events': [{**alias['events'][0], **change}]}
+            self.assertEqual(self.request('/api/v1/events', altered)[0], 409)
+        batch = {**other, 'events': [other['events'][0], alias['events'][0]]}
+        self.assertEqual(self.request('/api/v1/events', batch)[0], 409)
+        # Earlier item and its receipt must both roll back after a late conflict.
+        self.assertEqual(self.request('/api/v1/events', other)[2]['accepted'], 1)
+        summary = admin.metrics(Path(self.temp.name) / 'metrics.sqlite3')
+        self.assertEqual(sum(r['instances'] for r in summary['events']), 2)
 
     def test_rate_limit_and_real_receipt(self):
         for _ in range(5): self.assertEqual(self.request('/api/v1/feedback', fb())[0], 201)
