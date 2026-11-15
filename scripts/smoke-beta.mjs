@@ -33,7 +33,16 @@ try {
     if (request.method() === 'POST') posts.push({url: request.url(), body: request.postData()});
     return request.continue();
   });
-  if (process.argv.includes('--disabled')) {
+  if (process.argv.includes('--demo-only')) {
+    await page.goto(origin + '/demo/');
+    const frameElement = await page.waitForSelector('iframe.demo-frame');
+    await frameElement.scrollIntoView();
+    const frame = await frameElement.contentFrame();
+    await frame.waitForFunction(() => document.querySelector('#result-count')?.textContent.includes('演示数据'), {polling: 100});
+    assert.equal(await frame.$eval('#tab-memory-panel', element => element.hidden), true);
+    assert.deepEqual(posts, []); assert.deepEqual(external, []);
+    console.log('PASS integrated demo: imported extension modules load, sample-only workspace, no API or external traffic');
+  } else if (process.argv.includes('--disabled')) {
     await page.goto(origin + '/feedback/');
     assert.equal(await page.$eval('button[type=submit]', e => e.disabled), true);
     assert.match(await page.$eval('#beta-feedback-status', e => e.textContent), /尚未开放/);
