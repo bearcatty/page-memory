@@ -22,6 +22,7 @@ for (const file of all.filter(path=>[".html", ".js", ".json", ".xml", ".txt"].in
   assert.doesNotMatch(content,/href=["'][^"']*(?:changelog|issues)/i, `${file}: removed public navigation exposed`);
 }
 assert.ok(!all.some(path=>path.startsWith(resolve(root,"changelog")+"/")),"Removed changelog is still published");
+assert.ok(!all.some(path=>/\.(?:sqlite3?(?:-wal|-shm)?|db|py|pem|key)$/.test(path)), 'Private service/database/credential file leaked into static output');
 let links=0;
 for(const file of htmlFiles) {
   const html=await readFile(file,"utf8");
@@ -39,7 +40,7 @@ for(const file of htmlFiles) {
     links++;
   }
 }
-for(const forbidden of ["package.json","node_modules",".git","background.js","capture.js","fixtures"]) {
+for(const forbidden of ["package.json","node_modules",".git","background.js","capture.js","fixtures","beta_service","ops","operators.json","progress.json","instance.key",".local"]) {
   assert.ok(!all.some(path=>path.slice(root.length+1).split("/").includes(forbidden)),`Private/development file leaked: ${forbidden}`);
 }
 const manifest=JSON.parse(await readFile(resolve(root,"../extension/manifest.json"),"utf8"));
