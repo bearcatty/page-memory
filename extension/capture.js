@@ -51,11 +51,11 @@
       if (!enabled || config.paused || excluded()) return {ok: true, skipped: true, reason: config.paused ? "paused" : "excluded"};
     }
     navigation();
-    const startedIn = lifecycle;
+    const startedIn = lifecycle, startedMode = modeRequest;
     const operation = async () => {
       if (!explicit) {
         const access = await chrome.runtime.sendMessage({type: "CAPTURE_ACCESS_STATUS"});
-        if (startedIn !== lifecycle || document.visibilityState !== "visible") return {ok: true, skipped: true, reason: "background"};
+        if (startedIn !== lifecycle || startedMode !== modeRequest || document.visibilityState !== "visible") return {ok: true, skipped: true, reason: "background"};
         if (!enabled || config.paused || excluded() || !access?.auto) { stop(); return {ok: true, skipped: true, reason: "permission"}; }
         const root = document.querySelector("article, main, [role=main]") || document.body;
         const fingerprint = `${location.href}\n${document.title}\n${(root?.textContent || "").slice(0, 210000)}`;
