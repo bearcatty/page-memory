@@ -3,12 +3,13 @@
   globalThis.__shiyeCaptureInstalled = true;
   let config, auto = false, enabled = true, timer, observer, routePoll, modePoll;
   let currentUrl = location.href, navigationId = crypto.randomUUID(), savedSignature = "", lastFingerprint = "", lastExtraction = 0;
-  let inFlight;
+  let inFlight, modeRequest = 0, lifecycle = 0;
   const ready = chrome.storage.local.get("settings").then(({settings}) => {
     config = {paused: false, captureDelay: 2, excludedDomains: [], ...settings};
   });
   const excluded = () => (config?.excludedDomains || []).some((domain) => location.hostname === domain || location.hostname.endsWith(`.${domain}`));
   function stop() {
+    modeRequest++; lifecycle++;
     auto = false; clearTimeout(timer); timer = undefined;
     observer?.disconnect(); observer = undefined;
     clearInterval(routePoll); routePoll = undefined;
@@ -44,12 +45,18 @@
     const explicit = typeof manualToken === "string";
     if (!enabled || config.paused || excluded()) return {ok: true, skipped: true, reason: config.paused ? "paused" : "excluded"};
     if (!explicit && (!auto || document.visibilityState !== "visible")) return {ok: true, skipped: true, reason: "background"};
-    if (inFlight) { await inFlight; if (!explicit) return {ok: true, skipped: true}; }
+    if (inFlight) {
+      await inFlight;
+      if (!explicit) return {ok: true, skipped: true};
+      if (!enabled || config.paused || excluded()) return {ok: true, skipped: true, reason: config.paused ? "paused" : "excluded"};
+    }
     navigation();
+    const startedIn = lifecycle;
     const operation = async () => {
       if (!explicit) {
         const access = await chrome.runtime.sendMessage({type: "CAPTURE_ACCESS_STATUS"});
-        if (!access?.auto) { stop(); return {ok: true, skipped: true, reason: "permission"}; }
+        if (startedIn !== lifecycle || document.visibilityState !== "visible") return {ok: true, skipped: true, reason: "background"};
+        if (!enabled || config.paused || excluded() || !access?.auto) { stop(); return {ok: true, skipped: true, reason: "permission"}; }
         const root = document.querySelector("article, main, [role=main]") || document.body;
         const fingerprint = `${location.href}\n${document.title}\n${(root?.textContent || "").slice(0, 210000)}`;
         if (fingerprint === lastFingerprint) return {ok: true, skipped: true, reason: "unchanged"};
@@ -77,11 +84,14 @@
     timer = setTimeout(() => { timer = undefined; void capture(); }, delay);
   }
   async function refreshMode() {
+    const request = ++modeRequest;
     await ready;
-    if (!enabled) return;
+    if (request !== modeRequest) return;
+    if (!enabled || document.visibilityState !== "visible") { stop(); return; }
     try {
       const access = await chrome.runtime.sendMessage({type: "CAPTURE_ACCESS_STATUS"});
-      if (!access?.auto || config.paused || excluded()) { stop(); return; }
+      if (request !== modeRequest) return;
+      if (!enabled || document.visibilityState !== "visible" || !access?.auto || config.paused || excluded()) { stop(); return; }
       auto = true;
       if (!modePoll) modePoll = setInterval(() => void refreshMode(), 15000);
       if (!observer && document.body) {
@@ -93,7 +103,7 @@
       }
       if (!routePoll) routePoll = setInterval(() => { if (location.href !== currentUrl) { navigation(); schedule(); } }, 1500);
       schedule();
-    } catch { stop(); }
+    } catch { if (request === modeRequest) stop(); }
   }
   globalThis.__shiyeCaptureNow = (token) => {
     clearTimeout(timer); timer = undefined;
@@ -109,6 +119,7 @@
   document.addEventListener("visibilitychange", () => {
     clearTimeout(timer); timer = undefined;
     if (document.visibilityState === "visible") { navigation(); void refreshMode(); }
+    else stop();
   });
   void refreshMode();
 })();
