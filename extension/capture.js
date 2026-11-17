@@ -47,7 +47,7 @@
     if (!explicit && (!auto || document.visibilityState !== "visible")) return {ok: true, skipped: true, reason: "background"};
     if (inFlight) {
       await inFlight;
-      if (!explicit) return {ok: true, skipped: true};
+      if (!explicit) { schedule(); return {ok: true, skipped: true}; }
       if (!enabled || config.paused || excluded()) return {ok: true, skipped: true, reason: config.paused ? "paused" : "excluded"};
     }
     navigation();
