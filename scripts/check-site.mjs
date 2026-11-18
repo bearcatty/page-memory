@@ -27,6 +27,7 @@ assert.ok(!all.some(path=>/\.(?:sqlite3?(?:-wal|-shm)?|db|py|pem|key)$/.test(pat
 let links=0;
 for(const file of htmlFiles) {
   const html=await readFile(file,"utf8");
+  if(file===resolve(root,'google47967a21b8b751c2.html')){assert.equal(html.trim(),'google-site-verification: google47967a21b8b751c2.html');continue;}
   assert.match(html,/<!doctype html>/i,`${file}: missing HTML document`);
   assert.match(html,/<title>[^<]+<\/title>/,`${file}: missing title`);
   for(const [,url] of html.matchAll(/\b(?:href|src)="([^"#]+)"/g)) {

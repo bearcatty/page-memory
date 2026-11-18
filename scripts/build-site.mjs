@@ -31,6 +31,12 @@ if (process.env.SHIYE_REUSE_PACKAGE_SHA256 && checksum !== process.env.SHIYE_REU
 await rm(output, {force:true, recursive:true});
 await mkdir(output, {recursive:true});
 await cp(resolve(root, "website/assets"), resolve(output, "assets"), {recursive:true});
+// Google-provided public ownership proof for this URL-prefix property only.
+const verificationName='google47967a21b8b751c2.html';
+const verificationBody=await readFile(resolve(root,'website/verification',verificationName),'utf8');
+if(verificationBody.trim()!==`google-site-verification: ${verificationName}`)throw new Error('Unexpected Google verification body');
+await writeFile(resolve(output,verificationName),verificationBody);
+
 await cp(resolve(root, "extension/icons/icon48.png"), resolve(output, "assets/favicon.png"));
 await mkdir(resolve(output,"downloads"), {recursive:true});
 await cp(archive,resolve(output,"downloads",packageName));
