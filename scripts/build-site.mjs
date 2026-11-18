@@ -1,4 +1,5 @@
-import {translateAuthored} from "../extension/i18n.js";
+import {internationalPages, homeAlternates} from '../website/international.mjs';
+import {localizeSite, metadata} from "../website/seo.mjs";
 import {buildProfile} from "./build-profile.mjs";
 import {readFile, writeFile, mkdir, cp, rm, access} from "node:fs/promises";
 import {dirname, resolve} from "node:path";
@@ -43,21 +44,23 @@ function header(route) {
 }
 const footer = `<footer class="site-footer"><div class="shell"><div class="footer-main"><div><a class="brand" href="/"><span class="brand-mark">拾</span><span class="brand-name">拾页<small>SHIYE · PAGE MEMORY</small></span></a><p>拾起读过的每一页，让灵感有处可寻。</p></div><div class="footer-links"><div><strong>产品</strong><a href="/download/">下载与安装</a><a href="/demo/">功能演示</a><a href="/app/">我的知识库</a></div><div><strong>支持</strong><a href="/help/">使用帮助</a><a href="/feedback/">反馈表单 ↗</a><a href="${feedbackUrl}">邮件反馈 ↗</a></div><div><strong>关于</strong><a href="/privacy/">隐私政策</a></div></div></div><div class="footer-bottom"><span>© ${new Date().getFullYear()} 拾页 · SHIYE</span><span>本机记忆，由你掌控。</span></div></div></footer>`;
 function render({route="",title,description,content,noindex=false,language="zh-CN"}) {
+  [title, description] = metadata[route]?.[language] || [title, description];
   const canonical = `${config.domain}${language === "en" ? "/en" : ""}${route && route!=="404" ? `/${route}/` : "/"}`;
   const xDefault = route === "404" ? "" : `<link rel="alternate" hreflang="x-default" href="${config.domain}/en/${route ? route+"/" : ""}">`;
-  const structured = !route ? `<script type="application/ld+json">${JSON.stringify({"@context":"https://schema.org","@type":"SoftwareApplication",name:"拾页 · 浏览记忆",url:config.domain,applicationCategory:"ProductivityApplication",operatingSystem:"Chrome",description,softwareVersion:version})}</script>` : "";
+  const structured = !route ? `<script type="application/ld+json">${JSON.stringify({"@context":"https://schema.org","@type":"SoftwareApplication",name:language === "en" ? "Shiye · Page Memory" : "拾页 · 浏览记忆",url:canonical,applicationCategory:"ProductivityApplication",operatingSystem:"Chrome",description})}</script>` : "";
   const measurement = analytics.enabled && analyticsAllowedRoute(route)
     ? `<script src="/assets/analytics.js" defer data-token="${analytics.token}" data-hostname="${escape(analytics.hostname)}"></script>` : "";
-  const html = `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escape(title)} · 拾页 SHIYE</title><meta name="description" content="${escape(description)}"><link rel="canonical" href="${canonical}">${noindex?'<meta name="robots" content="noindex,follow">':""}<meta property="og:type" content="website"><meta property="og:locale" content="zh_CN"><meta property="og:site_name" content="拾页 SHIYE"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}"><meta property="og:url" content="${canonical}"><meta property="og:image" content="${config.domain}/assets/social-card.svg"><link rel="icon" href="/assets/favicon.png"><link rel="stylesheet" href="/assets/site.css"><script type="module" src="/assets/site.js"></script>${structured}</head><body>${header(route)}<main id="main">${content}</main>${footer}${["feedback", "download"].includes(route) ? `<script type="module" src="/assets/beta-feedback.js" data-beta-api="${betaBase}" data-version="${version}"></script>` : ""}${measurement}</body></html>`;
+  const html = `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escape(title)} · 拾页 SHIYE</title><meta name="description" content="${escape(description)}">${route === "404" ? "" : `<link rel="canonical" href="${canonical}">`}${noindex?'<meta name="robots" content="noindex,follow">':""}<meta property="og:type" content="website"><meta property="og:locale" content="zh_CN"><meta property="og:site_name" content="拾页 SHIYE"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">${route === "404" ? "" : `<meta property="og:url" content="${canonical}">`}<meta property="og:image" content="${config.domain}/assets/social-card.svg"><link rel="icon" href="/assets/favicon.png"><link rel="stylesheet" href="/assets/site.css"><script type="module" src="/assets/site.js"></script>${structured}</head><body>${header(route)}<main id="main">${content}</main>${footer}${["feedback", "download"].includes(route) ? `<script type="module" src="/assets/beta-feedback.js" data-beta-api="${betaBase}" data-version="${version}"></script>` : ""}${measurement}</body></html>`;
   // Supports subpath staging (e.g. GitHub Pages) while the canonical production URL stays shiye.app.
-  let localized = language === "en" ? translateAuthored(html,"en").replace('<html lang="zh-CN">','<html lang="en">').replaceAll(encodeURIComponent("拾页用户反馈"),encodeURIComponent("Shiye feedback")) : html;
+  let localized = language === "en" ? localizeSite(html,"en").replace('<html lang="zh-CN">','<html lang="en">').replaceAll(encodeURIComponent("拾页用户反馈"),encodeURIComponent("Shiye feedback")).replace('content="zh_CN"', 'content="en_US"') : html;
   if (language === "en") localized = localized.replace(/\b(href|src)="\/(?!\/)([^"#]*)/g, (all,attr,path) => /^(?:assets|downloads|api)\//.test(path) ? all : `${attr}="/en/${path}`);
   localized = localized.replace('rel="canonical"', 'hreflang="'+language+'" rel="canonical"');
-  localized = localized.replace('</head>', `<link rel="alternate" hreflang="zh-CN" href="${config.domain}/${route && route!=="404" ? route+"/" : ""}"><link rel="alternate" hreflang="en" href="${config.domain}/en/${route && route!=="404" ? route+"/" : ""}">${xDefault}</head>`);
+  if (!route) localized = localized.replace('</head>', homeAlternates(config.domain)+'</head>');
+  else if (route !== '404') localized = localized.replace('</head>', `<link rel="alternate" hreflang="zh-CN" href="${config.domain}/${route && route!=="404" ? route+"/" : ""}"><link rel="alternate" hreflang="en" href="${config.domain}/en/${route && route!=="404" ? route+"/" : ""}">${xDefault}</head>`);
   localized = base === "/" ? localized : localized.replace(/\b(href|src)="\/(?!\/)/g, `$1="${base}`);
   return localized.replaceAll('@@LANG_ZH@@',`${base}${route && route!=="404" ? route+"/" : ""}`).replaceAll('@@LANG_EN@@',`${base}en/${route && route!=="404" ? route+"/" : ""}`);
 }
-const pages = [{route:"",title:"读过的好内容，不必再靠记性",description:"授权一次，拾页自动留住浏览过的网页正文。按关键词与访问时间找回内容，回顾昨日阅读；本机保存，无需账号。",content:await readFile(resolve(root,"index.html"),"utf8")},...subpages({version,packageName,checksum,storeUrl:config.chromeStoreUrl,feedbackUrl,publicUnpackedId:profile.enabled ? profile.extensionId : ""})];
+const pages = [{route:"",title:metadata[""]["zh-CN"][0],description:metadata[""]["zh-CN"][1],content:await readFile(resolve(root,"index.html"),"utf8")},...subpages({version,packageName,checksum,storeUrl:config.chromeStoreUrl,feedbackUrl,publicUnpackedId:profile.enabled ? profile.extensionId : ""})];
 pages.push(feedbackPage(betaBase));
 pages.find(page => page.route === "download").content += downloadConsent;
 let privacy = await readFile(resolve(root,"privacy.html"),"utf8");
@@ -74,6 +77,17 @@ for (const page of pages) {
   await mkdir(dirname(enPath),{recursive:true});
   await writeFile(enPath,render({...page,language:"en"}));
 }
+const international = internationalPages({domain:config.domain,storeUrl:config.chromeStoreUrl,base});
+for (const page of international) {
+  const path=resolve(output,page.route,'index.html');await mkdir(dirname(path),{recursive:true});await writeFile(path,page.html);
+}
+// Discoverable links from existing pages; language equivalents only exist for home.
+for (const prefix of ['', 'en/']) {
+  const path=resolve(output,prefix,'index.html');let html=await readFile(path,'utf8');
+  const block=prefix ? '<section class="shell document-page"><h2>Keep your reading queue manageable</h2><p><a href="/en/guides/save-unread-tabs/">How to save unread Chrome tabs</a> · <a href="/en/guides/find-closed-tabs/">How to find a closed Chrome tab</a></p><p>Product guides: <a href="/de/" lang="de">Deutsch</a> · <a href="/ja/" lang="ja">日本語</a></p></section>' : '<section class="shell document-page"><h2>其他语言与使用指南</h2><p><a href="/de/" lang="de">Deutsch</a> · <a href="/ja/" lang="ja">日本語</a> · <a href="/en/guides/save-unread-tabs/">Save unread tabs（英文指南）</a> · <a href="/en/guides/find-closed-tabs/">Find closed tabs（英文指南）</a></p></section>';
+  const links=base==='/'?block:block.replace(/href="\/(?!\/)/g,`href="${base}`);
+  html=html.replace('</main>',links+'</main>');await writeFile(path,html);
+}
 // Preserve previously published privacy links without exposing the source repository.
 await cp(resolve(output,"privacy/index.html"),resolve(output,"privacy.html"));
 await cp(resolve(output,"en/privacy/index.html"),resolve(output,"en/privacy.html"));
@@ -88,12 +102,15 @@ for (const file of ["app.html","app.css","app.js","core.js","db.js","demo.js","s
   const enDemo=resolve(output,"en/demo/workspace");await mkdir(enDemo,{recursive:true});
   await writeFile(resolve(enDemo,file),file==="app.html" ? content.replace('lang="zh-CN"','lang="en"') : content);
 }
-await writeFile(resolve(output,"robots.txt"),`User-agent: *\nAllow: /\nDisallow: /app/\nDisallow: /demo/\nDisallow: /downloads/\nSitemap: ${config.domain}/sitemap.xml\n`);
+await writeFile(resolve(output,"robots.txt"),`User-agent: *\nAllow: /\n# Low-value HTML is crawlable so its noindex can be read.\nDisallow: /downloads/\nDisallow: /ops/\nDisallow: /en/ops/\nDisallow: /api/\nSitemap: ${config.domain}/sitemap.xml\n`);
 const locations = pages.filter(p=>!p.noindex).flatMap(p=>[`${config.domain}${p.route ? `/${p.route}/` : "/"}`,`${config.domain}/en/${p.route ? `${p.route}/` : ""}`]);
+locations.push(...international.map(p=>`${config.domain}/${p.route}/`));
 await writeFile(resolve(output,"sitemap.xml"),`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${locations.map(url=>`<url><loc>${url}</loc></url>`).join("")}</urlset>`);
-const structuredZh=JSON.stringify({"@context":"https://schema.org","@type":"SoftwareApplication",name:"拾页 · 浏览记忆",url:config.domain,applicationCategory:"ProductivityApplication",operatingSystem:"Chrome",description:pages[0].description,softwareVersion:version});
-const englishStructuredHash=createHash("sha256").update(translateAuthored(structuredZh,"en")).digest("base64");
-const policyHeaders = `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-${englishStructuredHash}' 'sha256-${createHash("sha256").update(JSON.stringify({"@context":"https://schema.org","@type":"SoftwareApplication",name:"拾页 · 浏览记忆",url:config.domain,applicationCategory:"ProductivityApplication",operatingSystem:"Chrome",description:pages[0].description,softwareVersion:version})).digest("base64")}'${analytics.enabled ? " https://static.cloudflareinsights.com" : ""}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; worker-src 'self'; connect-src 'self'${analytics.enabled ? " https://cloudflareinsights.com" : ""}; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'\n`;
+const structuredHashes = ['zh-CN', 'en'].map(language => {
+  const canonical = `${config.domain}${language === 'en' ? '/en/' : '/'}`;
+  return createHash('sha256').update(localizeSite(JSON.stringify({'@context':'https://schema.org','@type':'SoftwareApplication',name:language === 'en' ? 'Shiye · Page Memory' : '拾页 · 浏览记忆',url:canonical,applicationCategory:'ProductivityApplication',operatingSystem:'Chrome',description:metadata[''][language][1]}), language)).digest('base64');
+});
+const policyHeaders = `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Content-Security-Policy: default-src 'self'; script-src 'self' ${structuredHashes.map(hash=>`'sha256-${hash}'`).join(' ')}${analytics.enabled ? " https://static.cloudflareinsights.com" : ""}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; worker-src 'self'; connect-src 'self'${analytics.enabled ? " https://cloudflareinsights.com" : ""}; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'\n`;
 await writeFile(resolve(output,"_headers"),policyHeaders);
 const policy = policyHeaders.match(/Content-Security-Policy: (.+)/)[1];
 await writeFile(resolve(output,".htaccess"), `# ShiYe static site: Apache / LiteSpeed (Hostinger)\nDirectoryIndex index.html\nErrorDocument 404 ${base}404.html\n<IfModule mod_headers.c>\n  Header always set X-Content-Type-Options \"nosniff\"\n  Header always set Referrer-Policy \"strict-origin-when-cross-origin\"\n  Header always set Content-Security-Policy \"${policy}\"\n</IfModule>\n`);

@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import vm from "node:vm";
 import {DEFAULT_SETTINGS, localDateKey, visitedOn, canonicalUrl, isExcluded} from "../extension/core.js";
+import {EN} from "../extension/i18n-en.js";
 
 const source = (await readFile(new URL("../extension/popup.js", import.meta.url), "utf8")).replace(/^import .*;\n/gm, "");
+const languageSource = (await readFile(new URL("../extension/i18n.js", import.meta.url), "utf8"))
+  .replace(/^import .*;\n/gm, "").replace(/^export /gm, "");
 const settle = async (predicate) => {
   for (let i = 0; i < 100; i++) {
     if (predicate()) return;
@@ -32,13 +35,23 @@ async function popup({paused, granted = false, answer = true}) {
       set: async ({settings}) => { writes.push(structuredClone(settings)); stored = structuredClone(settings); },
     }},
     tabs: {query: async () => [{url: "https://example.com/article"}]},
-    runtime: {onMessage: {addListener() {}}, sendMessage: async (message) => {
+    runtime: {id: "popup-test", onMessage: {addListener() {}}, sendMessage: async (message) => {
       messages.push(message.type);
       return {ok: true, saved: true, captureStatus: "article"};
     }},
   };
-  vm.runInNewContext(source, {chrome, document: {getElementById: node, querySelectorAll: () => [...nodes.values()]},
-    DEFAULT_SETTINGS, localDateKey, visitedOn, canonicalUrl, isExcluded, allPages: async () => []});
+  const document = {
+    documentElement: {lang: "zh-CN"}, body: {}, title: "",
+    getElementById: node, querySelector: () => null,
+    querySelectorAll: (selector) => selector === "button" ? [...nodes.values()] : [],
+    createTreeWalker: () => ({nextNode: () => null}), addEventListener() {},
+  };
+  // Keep the real language initialization and popup handlers in an async scope:
+  // the browser loads popup.js as a module, while VM Script has no top-level await.
+  await vm.runInNewContext(`(async () => {\n${languageSource}\n${source}\n})()`, {
+    chrome, document, navigator: {language: "zh-CN"}, NodeFilter: {SHOW_TEXT: 4}, EN,
+    DEFAULT_SETTINGS, localDateKey, visitedOn, canonicalUrl, isExcluded, allPages: async () => [],
+  });
   await settle(() => node("pause").textContent && !node("pause").disabled);
   return {node, writes, messages, release, settings: () => stored,
     externalPause: () => { stored = {...stored, paused: true, excludedDomains: ["private.example"]}; }};
