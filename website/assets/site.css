@@ -10,3 +10,6 @@
 #beta-feedback label{display:block;margin:12px 0}#beta-feedback input[type=email],#beta-feedback textarea,#beta-feedback select{display:block;width:100%;max-width:640px;padding:10px;border:1px solid #b9b0ca;border-radius:6px;font:inherit}#beta-feedback input:disabled,#beta-feedback textarea:disabled{opacity:.7}#beta-feedback-status{overflow-wrap:anywhere;min-height:3em}#beta-download-consent{margin-right:8px}
 
 .site-languages{display:flex;gap:.5rem;font-size:12px;flex-shrink:0}.site-languages a{padding:.3rem}.header-inner{flex-wrap:wrap}html[lang="en"] .button{white-space:normal;overflow-wrap:anywhere}html[lang="en"] h1{overflow-wrap:break-word}html[lang="en"] .site-nav a{white-space:normal}
+
+/* Preserve readable install CTA inside authored international documents. */
+.international-page .document-page a.button.primary{color:#fff;text-decoration:none}
