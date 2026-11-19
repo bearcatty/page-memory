@@ -1,0 +1,9 @@
+const copy = {
+ en: {heading:"What made you uninstall Shiye?",intro:"A sentence is enough. You can also just close this page.",label:"Your reason (optional, up to 500 characters)",privacy:"Please do not include private URLs, page contents or sensitive information.",email:"Continue in your email app",delivery:"Your email app will open. Nothing is sent until you choose to send the email.",empty:"Please write a reason, or simply close this page.",ready:"If no email app opens, you can write to hello@shiye.app instead.",subject:"Shiye uninstall feedback",prefix:"Reason for uninstalling: "},
+ zh: {heading:"愿意说说卸载拾页的原因吗？",intro:"一句话就好，也可以直接关闭此页。",label:"卸载原因（选填，最多500字）",privacy:"请勿填写私人网址、网页正文或敏感信息。",email:"在邮箱中继续",delivery:"将打开你的邮件客户端；只有你确认发送后，我们才会收到。",empty:"可以写一句原因，也可以直接关闭此页。",ready:"如果邮件客户端没有打开，也可以直接写信给 hello@shiye.app。",subject:"拾页卸载反馈",prefix:"卸载原因："}
+};
+let language = navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en";
+function render() { document.documentElement.lang = language === "zh" ? "zh-CN" : "en"; for (const id of ["heading","intro","label","privacy","email","delivery"]) document.getElementById(id).textContent = copy[language][id]; document.getElementById("language").textContent = language === "zh" ? "English" : "中文"; document.getElementById("status").textContent = ""; }
+document.getElementById("language").addEventListener("click", () => {language = language === "zh" ? "en" : "zh"; render();});
+document.getElementById("email").addEventListener("click", () => { const reason = document.getElementById("reason").value.trim().slice(0,500); if (!reason) {document.getElementById("status").textContent = copy[language].empty; return;} document.getElementById("status").textContent = copy[language].ready; window.location.href = "mailto:hello@shiye.app?subject=" + encodeURIComponent(copy[language].subject) + "&body=" + encodeURIComponent(copy[language].prefix + reason); });
+render();

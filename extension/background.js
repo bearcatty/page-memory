@@ -210,6 +210,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   return true;
 });
 chrome.runtime.onInstalled.addListener(async ({reason}) => {
+  // Fixed optional exit survey; no IDs, browsing records or automatic submission.
+  void chrome.runtime.setUninstallURL?.("https://shiye.app/feedback/uninstall/").catch(() => {});
   if (!(await chrome.storage.local.get("settings")).settings) await chrome.storage.local.set({settings: {...DEFAULT_SETTINGS}});
   await chrome.alarms.create("daily-review", {periodInMinutes: 60});
   await badge(); await injectActiveTabs();
