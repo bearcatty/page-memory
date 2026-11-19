@@ -1,9 +1,9 @@
 {
   "extensionName": {
-    "message": "拾页 · 浏览记忆"
+    "message": "拾页 - 未读标签保存与找回"
   },
   "extensionDescription": {
-    "message": "主动开启历史标签，关后找回未读链接；可单独授权前台正文保存。浏览记录仅存本机；自愿反馈与经同意的统计会联网。"
+    "message": "把未读标签留在本机，关闭后按日期或网站找回。无需账号。"
   },
   "actionTitle": {
     "message": "拾页 · 点击保存当前页"

@@ -1,9 +1,9 @@
 {
   "extensionName": {
-    "message": "Shiye · Page Memory"
+    "message": "Shiye - Tab Manager: Save and Find Unread Tabs"
   },
   "extensionDescription": {
-    "message": "Opt in to save tab links; capture text separately. Browsing records stay local; optional feedback and consented stats go online."
+    "message": "Save unread tabs locally, close them, and find them again by date or website. No account required."
   },
   "actionTitle": {
     "message": "Shiye · Save this page"
