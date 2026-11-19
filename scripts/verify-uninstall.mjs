@@ -60,19 +60,21 @@ try {
   report.checks.push('mobile layout, 500-character limit, empty action stays on page');
   await page.type('#reason', 'Synthetic feedback only');
   const before = requests.length;
-  const initialHeading = await page.$eval('#heading', e => e.textContent);
-  await page.click('#language');
-  assert.equal(await page.$eval('#reason', e => e.value), 'Synthetic feedback only');
-  const switchedHeading = await page.$eval('#heading', e => e.textContent);
-  assert.notEqual(switchedHeading, initialHeading);
-  assert.deepEqual(new Set([initialHeading, switchedHeading]), new Set(['愿意说说卸载拾页的原因吗？', 'What made you uninstall Shiye?']));
-  await page.click('#language');
-  assert.equal(await page.$eval('#heading', e => e.textContent), initialHeading);
-  assert.equal(requests.length, before);
-  assert.deepEqual(external, []);
-  assert.equal(await page.evaluate(() => localStorage.length), 0);
-  assert.ok(requests.every(r => r.method === 'GET' && !r.url.includes('?')));
-  report.checks.push('typing/language changes preserve text without upload, query identifiers or storage');
+  const headings=new Set();
+  for(const lang of ['en','zh-CN','zh-TW','de','es','fr','ja','pt-BR']){
+    await page.select('#language',lang);
+    assert.equal(await page.evaluate(()=>document.documentElement.lang),lang);
+    assert.equal(await page.$eval('#reason',e=>e.value),'Synthetic feedback only');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),lang+' mobile layout');
+    headings.add(await page.$eval('#heading',e=>e.textContent));
+    await page.$eval('#reason',e=>{e.value='';});await page.click('#email');
+    assert.ok(await page.$eval('#status',e=>e.textContent.length));
+    await page.$eval('#reason',e=>{e.value='Synthetic feedback only';});
+  }
+  assert.equal(headings.size,8);assert.equal(requests.length,before);assert.deepEqual(external,[]);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
+  assert.ok(requests.every(r=>r.method==='GET'&&!r.url.includes('?')));
+  report.checks.push('all8languages, draft preservation, mobile width, empty action, no upload/query identifiers/storage');
   report.requests = requests;
   report.status = 'passed';
 } catch (error) { report.status = 'failed'; report.error = error.message; process.exitCode = 1; }

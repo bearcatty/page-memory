@@ -20,7 +20,7 @@ try{
  await cp('extension',ext,{recursive:true});
  browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,protocolTimeout:15000,ignoreDefaultArgs:['--disable-extensions'],userDataDir:resolve(scratch,'profile'),args:['--no-first-run','--no-default-browser-check','--lang=en-US'],defaultViewport:{width:1440,height:1000}});
  const id=await browser.installExtension(ext),base=`chrome-extension://${id}`;
- const app=await browser.newPage();await app.evaluateOnNewDocument(()=>Object.defineProperty(navigator,'language',{get:()=> 'fr-FR'}));await app.emulateTimezone('America/Los_Angeles');await app.goto(base+'/app.html');await app.bringToFront();
+ const app=await browser.newPage();await app.evaluateOnNewDocument(()=>Object.defineProperty(navigator,'language',{get:()=> 'pl-PL'}));await app.emulateTimezone('America/Los_Angeles');await app.goto(base+'/app.html');await app.bringToFront();
  await check('Browser fallback to English; no permission or consent change',async()=>{
   await app.waitForFunction(()=>document.documentElement.lang==='en' && document.querySelector('#page-title')?.textContent.includes('Every read'));
   const state=await app.evaluate(async()=>({permissions:await chrome.permissions.getAll(),settings:(await chrome.storage.local.get('settings')).settings,beta:(await chrome.runtime.sendMessage({type:'BETA_STATUS'}))}));

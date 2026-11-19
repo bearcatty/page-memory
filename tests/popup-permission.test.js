@@ -4,6 +4,7 @@ import {readFile} from "node:fs/promises";
 import vm from "node:vm";
 import {DEFAULT_SETTINGS, localDateKey, visitedOn, canonicalUrl, isExcluded} from "../extension/core.js";
 import {EN} from "../extension/i18n-en.js";
+import {UI_CATALOGS} from "../extension/i18n.js";
 
 const source = (await readFile(new URL("../extension/popup.js", import.meta.url), "utf8")).replace(/^import .*;\n/gm, "");
 const languageSource = (await readFile(new URL("../extension/i18n.js", import.meta.url), "utf8"))
@@ -49,7 +50,7 @@ async function popup({paused, granted = false, answer = true}) {
   // Keep the real language initialization and popup handlers in an async scope:
   // the browser loads popup.js as a module, while VM Script has no top-level await.
   await vm.runInNewContext(`(async () => {\n${languageSource}\n${source}\n})()`, {
-    chrome, document, navigator: {language: "zh-CN"}, NodeFilter: {SHOW_TEXT: 4}, EN,
+    chrome, document, navigator: {language: "zh-CN"}, NodeFilter: {SHOW_TEXT: 4}, EN, DE:UI_CATALOGS.de, ES:UI_CATALOGS.es, FR:UI_CATALOGS.fr, JA:UI_CATALOGS.ja, PT_BR:UI_CATALOGS["pt-BR"], ZH_TW:UI_CATALOGS["zh-TW"],
     DEFAULT_SETTINGS, localDateKey, visitedOn, canonicalUrl, isExcluded, allPages: async () => [],
   });
   await settle(() => node("pause").textContent && !node("pause").disabled);

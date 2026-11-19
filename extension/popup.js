@@ -31,7 +31,7 @@ async function refresh() {
       ? uiHtml`当前网页已留住 · ${saved.captureStatus === "article" ? uiText("正文存档") : uiText("仅链接或短内容")}`
       : hostGranted ? uiText("尚未保存，前台停留片刻；也可立即保存") : uiText("点击保存当前页，或开启自动记录");
   } catch { text = uiText("此页面无法采集，请打开普通网页"); }
-  $("privacy").href = currentLanguage() === "en" ? "https://shiye.app/en/privacy/" : "https://shiye.app/privacy/";
+  $("privacy").href = currentLanguage() !== "zh-CN" && currentLanguage() !== "zh-TW" ? "https://shiye.app/en/privacy/" : "https://shiye.app/privacy/";
   message(config.paused ? uiText("已停止保存，点击继续可恢复") : text);
 }
 async function perform(action) {

@@ -75,10 +75,10 @@ for (const page of pages) {
 // Preserve previously published privacy links without exposing the source repository.
 await cp(resolve(output,"privacy/index.html"),resolve(output,"privacy.html"));
 await cp(resolve(output,"en/privacy/index.html"),resolve(output,"en/privacy.html"));
-for (const file of ["i18n.js","i18n-en.js"]) await cp(resolve(root,"extension",file),resolve(output,"assets",file));
+for (const file of ["i18n.js","i18n-en.js","i18n-de.js","i18n-es.js","i18n-fr.js","i18n-ja.js","i18n-pt-BR.js","i18n-zh-TW.js"]) await cp(resolve(root,"extension",file),resolve(output,"assets",file));
 const demoRoot = resolve(output,"demo/workspace");
 await mkdir(demoRoot,{recursive:true});
-for (const file of ["app.html","app.css","app.js","core.js","db.js","demo.js","search-worker.js","tab-memory.js","beta-client.js","beta-config.js","i18n.js","i18n-en.js"]) {
+for (const file of ["app.html","app.css","app.js","core.js","db.js","demo.js","search-worker.js","tab-memory.js","beta-client.js","beta-config.js","i18n.js","i18n-en.js","i18n-de.js","i18n-es.js","i18n-fr.js","i18n-ja.js","i18n-pt-BR.js","i18n-zh-TW.js"]) {
   await access(resolve(root,"extension",file));
   let content=await readFile(resolve(root,"extension",file),"utf8");
   if (file==="app.html") content=content.replace('<head>','<head>\n<meta name="robots" content="noindex,nofollow">');

@@ -1,0 +1,11 @@
+{
+  "extensionName": {
+    "message": "Shiye - Gestionnaire d’onglets : retrouver les onglets non lus"
+  },
+  "extensionDescription": {
+    "message": "Enregistrez les onglets non lus en local, fermez-les et retrouvez-les par date ou site. Aucun compte requis."
+  },
+  "actionTitle": {
+    "message": "Shiye · Enregistrer cette page"
+  }
+}

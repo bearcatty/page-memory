@@ -1,0 +1,11 @@
+{
+  "extensionName": {
+    "message": "Shiye - Gestor de pestañas: Guarda y recupera pestañas sin leer"
+  },
+  "extensionDescription": {
+    "message": "Guarda pestañas sin leer localmente, ciérralas y recupéralas por fecha o sitio web. Sin cuenta."
+  },
+  "actionTitle": {
+    "message": "Shiye · Guardar esta página"
+  }
+}

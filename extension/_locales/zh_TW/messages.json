@@ -1,11 +1,11 @@
 {
   "extensionName": {
-    "message": "拾頁 - 儲存與找回未讀分頁"
+    "message": "拾頁 - 分頁管理：儲存與找回未讀分頁"
   },
   "extensionDescription": {
     "message": "把未讀分頁留在本機，關閉後按日期或網站找回。無需帳號。"
   },
   "actionTitle": {
-    "message": "拾页 · 点击保存当前页"
+    "message": "拾頁 · 儲存目前頁面"
   }
 }

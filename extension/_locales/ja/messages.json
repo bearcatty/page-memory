@@ -1,0 +1,11 @@
+{
+  "extensionName": {
+    "message": "Shiye - タブ管理：未読タブを保存・検索"
+  },
+  "extensionDescription": {
+    "message": "未読タブを端末内に保存して閉じ、日付やサイトから再び見つけられます。アカウントは不要です。"
+  },
+  "actionTitle": {
+    "message": "Shiye · このページを保存"
+  }
+}

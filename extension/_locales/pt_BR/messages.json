@@ -1,0 +1,11 @@
+{
+  "extensionName": {
+    "message": "Shiye - Gerenciador de abas: salve e encontre abas não lidas"
+  },
+  "extensionDescription": {
+    "message": "Salve abas não lidas localmente, feche-as e encontre-as por data ou site. Sem necessidade de conta."
+  },
+  "actionTitle": {
+    "message": "Shiye · Salvar esta página"
+  }
+}

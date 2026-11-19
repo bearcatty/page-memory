@@ -15,7 +15,7 @@ const PAGE_SIZE = 48;
 let records = [];
 let userTagLabels = new Set();
 const PRODUCT_TOPICS = {"人工智能":"AI", "开发":"Development", "产品设计":"Product design", "商业":"Business", "阅读生活":"Reading", "其他阅读":"Other reading"};
-function topicCaption(value) { return currentLanguage() === "en" && !userTagLabels.has(value) ? PRODUCT_TOPICS[value] || value : value; }
+function topicCaption(value) { return !userTagLabels.has(value) && Object.hasOwn(PRODUCT_TOPICS,value) ? uiText(value) : value; }
 let config = {...DEFAULT_SETTINGS};
 let hostGranted = false;
 let hostStatusKnown = !extension;
@@ -264,7 +264,7 @@ function digestExcerpt(record) {
   return (paragraphs[0] || body).replace(/\s+/g, " ").trim().slice(0, 220);
 }
 function matchSnippet(record, tokens) {
-  let summary = record.summary;
+  let summary = !record.text && (!record.summary || record.summary === summarize("")) ? uiText("该网页暂无可提取的正文，你仍可通过上方链接打开原网页。") : record.summary;
   const text = record.text || "";
   const lower = text.toLowerCase();
   const found = tokens.find((t) => lower.includes(t));
@@ -401,7 +401,7 @@ function showReader(id, {preserveDraft = false, preserveTab = false} = {}) {
   $("reader-tab-memory").hidden = !record.tabMemory;
   $("reader-tab-memory").textContent = record.tabMemory ? uiHtml`${record.tabMemory.pending ? uiText("待处理") : uiText("已处理")} · 首次打开 ${date(record.tabMemory.firstOpened, true)} · 最近打开 ${date(record.tabMemory.lastOpened, true)} · 来源：${tabSource(record)}。首次开启时已有标签只知收下时间；后续记录打开时间，不代表读完。` : "";
   $("reader-status").textContent = record.captureStatus === "article" ? record.truncated ? uiText("正文已保存 · 长内容已截断") : uiText("正文已保存在本机") : uiText("仅保存链接与短内容");
-  $("reader-summary").textContent = record.summarySource === "body" ? record.summary : summarize(record.text);
+  $("reader-summary").textContent = !record.text ? uiText("该网页暂无可提取的正文，你仍可通过上方链接打开原网页。") : record.summarySource === "body" ? record.summary : summarize(record.text);
   $("reader-text").textContent = record.text || uiText("该网页暂无可提取的正文，你仍可通过上方链接打开原网页。");
   $("reader-star").textContent = record.starred ? "★" : "☆";
   $("reader-star").style.color = record.starred ? "#c49a46" : "";

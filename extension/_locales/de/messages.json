@@ -1,0 +1,11 @@
+{
+  "extensionName": {
+    "message": "Shiye - Tab-Manager: Ungelesene Tabs speichern und finden"
+  },
+  "extensionDescription": {
+    "message": "Ungelesene Tabs lokal speichern, schließen und nach Datum oder Website wiederfinden. Kein Konto nötig."
+  },
+  "actionTitle": {
+    "message": "Shiye · Diese Seite speichern"
+  }
+}

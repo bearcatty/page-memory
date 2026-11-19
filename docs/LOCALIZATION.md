@@ -1,3 +1,17 @@
+# 0.4.2 eight-locale internal candidate
+
+Current extension UI and manifest locales: en, zh-CN, zh-TW, de, es, fr, ja, pt-BR. Catalogs cover the415 reachable extension keys; EN and Traditional Chinese also include legacy website-only keys, while the other new catalogs intentionally exclude unused website copy. No English catalog is spread into new languages to fake completion. The production website remains Chinese/English; this maintenance worktree must never be deployed as a full website.
+
+Browser language resolves to the supported locale, with zh-Hant/TW/HK using Traditional Chinese and pt variants using pt-BR; unsupported languages fall back to English. A manual UI preference is separate from permissions and capture consent. Live popup changes repaint authored nodes only; other library tabs adopt changes when reopened, preserving unsent input. Stored product errors can be rendered in the new language, but unknown/private strings are returned unchanged.
+
+Only authored literals and initial templates are translated. Titles, URLs, article text, extracted summaries, tags and saved timestamps stay original. A known product-generated no-text placeholder (including metadata-only empty summaries) is localized at display time without rewriting the stored record. Built-in topic captions translate while matching custom tags remain original. Demo content is sample data, not private record translation.
+
+Machine translation plus independent backtranslation, not native-speaker reviewed. Each new language has20 high-risk permission/privacy/data-control sentences independently backtranslated (120 total); all415 reachable keys were mechanically checked for coverage, empty values and HTML boundaries. Store descriptions, permission notes and screenshot claims were reviewed separately. Six new uninstall-page languages received60 further short-string backtranslations. Evidence lives in shiye-control/locale-backtranslation-review-20261119.md and referenced JSON. This does not imply every key was semantically reviewed by a native speaker.
+
+Verification:97unit checks, app/core smoke, and scripts/verify-locales.mjs real synthetic capture→close→search→reopen plus settings/feedback/popup/layout/export→clear-and-pause→import for8languages. Native browser/OS permission dialogs, toolbar and file/date-picker localization are browser-controlled and not covered by navigator emulation. Existing default permission, opt-in capture and API-off policies remain.
+
+The optional uninstall page now provides8language choices, retains drafts across changes, and sends nothing until an explicit mailto action and user confirmation in their mail client. No network SDK/storage/identifiers added. Only its four-file overlay is eligible for a separately approved deployment on the actual current production source, with corresponding privacy disclosures. No push, store upload, production deployment or registration is authorized here.
+
 # Local zh-CN / English candidate
 
 This independent candidate starts from frozen af94745 and keeps the approved306 Chinese privacy-description wording in `_locales/zh_CN` (zh_TW falls back to the same Simplified Chinese copy). Default manifest locale is English. Native extension name/description/action title use Chrome's local `_locales` resources; product UI uses the local authored-copy catalog and supports an independent manual preference.

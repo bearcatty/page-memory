@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {resolveLanguage,translateAuthored,uiHtml,setLanguage} from '../extension/i18n.js';
 test('Browser fallback and explicit language choices',()=>{
- for(const value of ['zh','zh-CN','zh-TW','zh-HK','zh_SG'])assert.equal(resolveLanguage('auto',value),'zh-CN');
- for(const value of ['en-US','fr-FR','de','ja',''])assert.equal(resolveLanguage('auto',value),'en');
+ for(const value of ['zh','zh-CN','zh_SG'])assert.equal(resolveLanguage('auto',value),'zh-CN');
+ for(const value of ['en-US','pl-PL','ko-KR',''])assert.equal(resolveLanguage('auto',value),'en');
+ assert.equal(resolveLanguage('auto','zh-TW'),'zh-TW');assert.equal(resolveLanguage('auto','zh-HK'),'zh-TW');for(const [browser,ui] of [['fr-FR','fr'],['de-AT','de'],['ja-JP','ja'],['es-419','es'],['pt_BR','pt-BR']])assert.equal(resolveLanguage('auto',browser),ui);
  assert.equal(resolveLanguage('en','zh-TW'),'en');assert.equal(resolveLanguage('zh-CN','fr'),'zh-CN');
 });
 test('Only authored fragments are translated; private interpolation is untouched',async()=>{
@@ -27,4 +28,17 @@ test('Calendar day/filter/display agree at UTC boundaries and DST in local zones
 
 test('Stored product errors follow a changed UI language without changing private input',async()=>{
  const {localizeMessage}=await import('../extension/i18n.js');await setLanguage('en');const english=localizeMessage('保存已暂停');assert.equal(english,'Saving is paused');await setLanguage('zh-CN');assert.equal(localizeMessage(english),'保存已暂停');assert.equal(localizeMessage('PRIVATE_BODY_原文不翻译'),'PRIVATE_BODY_原文不翻译');
+});
+
+// Languages are stored as a UI preference only; private content never enters catalogs.
+test('Every shipped language preserves private interpolations and product errors',async()=>{
+ const {SUPPORTED_LANGUAGES,localizeMessage}=await import('../extension/i18n.js');
+ for(const lang of SUPPORTED_LANGUAGES){
+  await setLanguage(lang);const privateTitle='PRIVATE_原文「保存当前页」';
+  assert.ok(uiHtml`搜索「${privateTitle}」`.includes(privateTitle));
+  assert.equal(localizeMessage(privateTitle),privateTitle);
+  const paused=localizeMessage('Saving is paused');
+  assert.ok(paused && (lang==='en' || paused!=='Saving is paused'),lang);
+ }
+ await setLanguage('en');
 });

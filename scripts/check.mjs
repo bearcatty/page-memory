@@ -30,9 +30,10 @@ for (const name of await readdir(resolve(root, "extension"))) {
 console.log("✓ Manifest V3 引用完整，默认无全站权限，JavaScript 语法通过，Readability 已打包。");
 
 if (manifest.default_locale) {
-  for (const locale of ['en','zh_CN','zh_TW']) {
+  for (const locale of await readdir(resolve(root,'extension/_locales'))) {
     const messages=JSON.parse(await readFile(resolve(root,'extension/_locales',locale,'messages.json'),'utf8'));
     for (const key of ['extensionName','extensionDescription','actionTitle']) if (!messages[key]?.message) throw new Error(`Missing ${locale}.${key}`);
+    if ([...messages.extensionName.message].length>75) throw new Error(`Manifest name exceeds75 characters: ${locale}`);
     if ([...messages.extensionDescription.message].length>132) throw new Error(`Manifest description exceeds132 characters: ${locale}`);
   }
 }
