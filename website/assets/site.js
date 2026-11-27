@@ -60,10 +60,20 @@ if (header && row && menu) {
 }
 const search = document.querySelector("#preview-search");
 const cards = [...document.querySelectorAll(".preview-card")];
-search?.addEventListener("input", () => {
+const applyPreviewSearch = () => {
   const query = search.value.trim().toLowerCase();
   cards.forEach((card) => { card.hidden = query ? !`${card.dataset.search} ${card.textContent}`.toLowerCase().includes(query) : false; });
   document.querySelector("#preview-empty").hidden = cards.some((card) => !card.hidden);
+};
+search?.addEventListener("input", applyPreviewSearch);
+document.querySelectorAll("[data-try-query]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (!search) return;
+    search.value = btn.textContent === btn.dataset.tryQuery ? btn.dataset.tryQuery : btn.textContent;
+    if (btn.dataset.tryQuery === "") search.value = "";
+    applyPreviewSearch();
+    search.focus();
+  });
 });
 const illustrations = {
   save: uiHtml`<p class="visual-label">一次阅读，留下完整线索</p><div class="saved-document"><span class="document-icon" aria-hidden="true">▤</span><small>正文存档</small><h3>Chrome 插件的自动保存机制</h3><p>页面授权之后，正文提取在本机完成。记录保留来源和访问时间，方便日后找到与核对。</p><div class="document-lines" aria-hidden="true"><i></i><i></i><i></i></div><div class="document-meta"><span>✓ 正文</span><span>✓ 原始来源</span><span>✓ 访问时间</span></div></div><span class="visual-footnote">功能示意 · 无需每次手动收藏</span>`,

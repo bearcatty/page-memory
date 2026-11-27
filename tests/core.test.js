@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {canonicalUrl, isExcluded, normalizeDomains, mergeCapture, filterRecords, searchScore, localDateKey, yesterdayKey} from "../extension/core.js";
+import {canonicalUrl, isExcluded, normalizeDomains, mergeCapture, filterRecords, searchScore, localDateKey, yesterdayKey, recordRecall, shouldShowReviewPrompt} from "../extension/core.js";
 const text = "这是一篇关于浏览器插件的文章，介绍如何自动保存浏览过的网页。文章正文应当保存在本地数据库中，支持全文检索和访问时间查询。\n人工智能可以帮助用户回顾过去阅读的内容，同时保留每次阅读的上下文。".repeat(5);
 const capture = {url: "https://example.com/article", title: "Chrome extension automatic memory", text, navigationId: "tab-1"};
 test("Canonical URL removes marketing parameters, retains meaningful parameters and rejects unsafe URLs", () => {
@@ -49,4 +49,15 @@ test("Archive and starred filters are independent, and yesterday handles month b
   const march = new Date(2026, 2, 1, 10).getTime();
   assert.equal(yesterdayKey(march), "2026-02-28");
   assert.equal(localDateKey(march), "2026-03-01");
+});
+test("Review prompt shows only after 2 recalls and stays hidden once dismissed", () => {
+  let state = {recalls: 0, dismissed: false};
+  assert.equal(shouldShowReviewPrompt(state), false);
+  state = recordRecall(state);
+  assert.equal(shouldShowReviewPrompt(state), false);
+  state = recordRecall(state);
+  assert.equal(shouldShowReviewPrompt(state), true);
+  const dismissed = {...state, dismissed: true};
+  assert.equal(shouldShowReviewPrompt(dismissed), false);
+  assert.equal(shouldShowReviewPrompt(recordRecall(dismissed)), false);
 });

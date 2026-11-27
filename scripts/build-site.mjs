@@ -97,12 +97,14 @@ for (const prefix of ['', 'en/']) {
 // Include the 8-locale static uninstall feedback page.
 await cp(resolve(root, "release-overlays/uninstall/feedback/uninstall"), resolve(output, "feedback/uninstall"), {recursive: true});
 
-// Include the 4 approved English reading guides on shiye.app.
+// Include the 6 approved English reading guides on shiye.app.
 const GUIDE_SLUGS = [
   ["onetab-alternative", "Compare a saved tab list with a local reading library. Find collected unread links by website or date without restoring every tab."],
   ["session-buddy-alternative", "Choose between session restoration and finding unfinished reading. Understand what Shiye records locally and what it cannot restore."],
   ["find-closed-unread-tabs", "Find a closed unread tab that Shiye has already collected, using a website, a date or a remembered word."],
   ["local-tab-history-vs-session-restore", "Decide whether you need a collected reading link or an entire browser session, and understand local storage and backup limits."],
+  ["search-chrome-history-by-page-content", "Chrome history only searches titles and URLs. Learn how to search inside saved page text locally without creating an account."],
+  ["full-text-search-browser-history", "Run local full-text search across your saved Chrome reading history in IndexedDB without uploading browsing data to the cloud."],
 ];
 const guideInline = (text) => escape(text)
   .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => {

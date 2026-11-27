@@ -13,3 +13,5 @@
 
 /* Preserve readable install CTA inside authored international documents. */
 .international-page .document-page a.button.primary{color:#fff;text-decoration:none}
+
+.preview-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0 8px;font-size:11px;color:#7e7591}.preview-chips button{border:1px solid #dfd7f3;background:#f7f4fe;color:#5a49b8;border-radius:999px;padding:2px 9px;font-size:11px;cursor:pointer}.preview-chips button:hover{background:#ede7fc}

@@ -1,5 +1,5 @@
 import {uiText, uiHtml, localizeMessage, initLanguage, localizeInitialDocument, formatLocalDate, currentLanguage} from "./i18n.js";
-import {DEFAULT_SETTINGS, filterRecords, normalizeDomains, canonicalUrl, mergeCapture, yesterdayKey, visitedOn, searchTokens, summarize, localDateKey} from "./core.js";
+import {DEFAULT_SETTINGS, filterRecords, normalizeDomains, canonicalUrl, mergeCapture, yesterdayKey, visitedOn, searchTokens, summarize, localDateKey, recordRecall, shouldShowReviewPrompt} from "./core.js";
 import {allPages, mutatePage, importPages} from "./db.js";
 import {BETA_API_BASE} from "./beta-config.js";
 import {betaOrigin} from "./beta-client.js";
@@ -32,6 +32,23 @@ let visibleCount = PAGE_SIZE;
 let resultKey = "";
 let welcomeDismissed = false;
 let onboardingDismissed = false;
+let reviewPromptState = {recalls: 0, dismissed: false};
+function renderReviewPrompt() {
+  const el = $("review-prompt");
+  if (el) el.hidden = !extension || demo || !shouldShowReviewPrompt(reviewPromptState);
+}
+async function trackSuccessfulRecall() {
+  if (!extension || demo || reviewPromptState.dismissed) return;
+  if (!$("search").value.trim()) return;
+  reviewPromptState = recordRecall(reviewPromptState);
+  await chrome.storage.local.set({reviewPrompt: reviewPromptState}).catch(() => {});
+  renderReviewPrompt();
+}
+async function dismissReviewPrompt() {
+  reviewPromptState = {...reviewPromptState, dismissed: true};
+  renderReviewPrompt();
+  if (extension) await chrome.storage.local.set({reviewPrompt: reviewPromptState}).catch(() => {});
+}
 let tagsDirty = false;
 let confirmAction = "delete";
 let pendingDeleteId;
@@ -106,8 +123,10 @@ function renderWelcome() {
 }
 async function loadSettings() {
   if (extension) {
-    const [stored, access] = await Promise.all([chrome.storage.local.get("settings"), chrome.permissions.contains({origins: HOST_ORIGINS}).then((granted) => ({granted, known: true})).catch(() => ({granted: false, known: false}))]);
+    const [stored, access] = await Promise.all([chrome.storage.local.get(["settings", "reviewPrompt"]), chrome.permissions.contains({origins: HOST_ORIGINS}).then((granted) => ({granted, known: true})).catch(() => ({granted: false, known: false}))]);
     config = {...DEFAULT_SETTINGS, ...stored.settings}; hostGranted = access.granted; hostStatusKnown = access.known;
+    if (stored.reviewPrompt && typeof stored.reviewPrompt === "object") reviewPromptState = stored.reviewPrompt;
+    renderReviewPrompt();
   } else {
     try { config = {...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem("preview-settings") || "{}")}; } catch {}
   }
@@ -438,9 +457,9 @@ document.addEventListener("click", (event) => {
   if (action) {
     const record = records.find((r) => r.id === action.closest("[data-id]")?.dataset.id);
     if (!record) { toast(uiText("记录已不存在，请刷新后重试")); return; }
-    if (action.dataset.action === "reopen") void guarded(() => requestMessage({type: "OPEN_SAVED_TAB", id: record.id}));
+    if (action.dataset.action === "reopen") { void trackSuccessfulRecall(); void guarded(() => requestMessage({type: "OPEN_SAVED_TAB", id: record.id})); }
     if (action.dataset.action === "process") void guarded(() => changePage(record.id, {tabMemory: {...record.tabMemory, pending: !record.tabMemory.pending}}));
-    if (action.dataset.action === "open") showReader(record.id);
+    if (action.dataset.action === "open") { void trackSuccessfulRecall(); showReader(record.id); }
     if (action.dataset.action === "star") void guarded(() => changePage(record.id, {starred: !record.starred}));
     if (action.dataset.action === "archive") void guarded(async () => { await changePage(record.id, {archived: !record.archived}); toast(record.archived ? uiText("已移出归档") : uiText("已归档，仍可在归档中查找")); });
   }
@@ -542,6 +561,8 @@ async function setTabMemory(enabled) {
   toast(enabled ? result.paused ? uiText("已开启历史标签，仍暂停；点击继续后才收录") : uiHtml`历史标签已开启，本次收下 ${result.count} 个标签` : uiText("已关闭历史标签记录；正文授权及已有内容保留"));
 }
 $("onboarding-enable-tabs").onclick = () => void guarded(() => setTabMemory(true));
+$("review-prompt-dismiss").onclick = () => void dismissReviewPrompt();
+$("review-prompt-link").onclick = () => void dismissReviewPrompt();
 $("enable-tab-memory").onclick = () => void guarded(() => setTabMemory(true));
 $("disable-tab-memory").onclick = () => void guarded(() => setTabMemory(false));
 $("collect-open-tabs").onclick = () => void guarded(async () => {

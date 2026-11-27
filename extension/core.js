@@ -206,6 +206,16 @@ export function safeImage(raw) {
   } catch { return ""; }
 }
 
+export function shouldShowReviewPrompt(state) {
+  return Boolean(state && !state.dismissed && Number(state.recalls || 0) >= 2);
+}
+
+export function recordRecall(state) {
+  const current = state && typeof state === "object" ? state : {};
+  if (current.dismissed) return {recalls: Number(current.recalls || 0), dismissed: true};
+  return {recalls: Number(current.recalls || 0) + 1, dismissed: false};
+}
+
 export function filterRecords(records, {query = "", view = "all", topic = "", from = "", to = "", sort = "recent", tabStatus = "all"} = {}) {
   const yesterday = yesterdayKey();
   return records.map((record) => ({record, score: searchScore(record, query)}))
