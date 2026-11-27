@@ -1,4 +1,4 @@
-import {uiText,uiHtml} from "./i18n.js";
+import {uiText, uiHtml, currentLanguage} from "./i18n.js";
 export const DEFAULT_SETTINGS = Object.freeze({
   paused: false,
   tabMemoryEnabled: false,
@@ -224,7 +224,7 @@ export function filterRecords(records, {query = "", view = "all", topic = "", fr
     }).sort((a, b) => {
       if (query && a.score !== b.score) return b.score - a.score;
       if (sort === "oldest") return (view === "tabs" ? a.record.tabMemory.firstOpened - b.record.tabMemory.firstOpened : a.record.firstVisited - b.record.firstVisited);
-      if (sort === "title") return a.record.title.localeCompare(b.record.title, "zh");
+      if (sort === "title") return a.record.title.localeCompare(b.record.title, currentLanguage());
       return view === "tabs" ? b.record.tabMemory.lastOpened - a.record.tabMemory.lastOpened : b.record.lastVisited - a.record.lastVisited;
     }).map(({record}) => record);
 }

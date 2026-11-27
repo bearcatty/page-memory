@@ -83,7 +83,7 @@ function updateModeUI() {
   $("settings-mode-copy").textContent = !extension ? uiText("普通网页仅预览管理页，没有采集权限。请加载正式扩展后开启。") : config.paused ? hostGranted ? uiText("网站权限已授予，保存仍暂停。明确开启「允许保存网页」并保存设置，或点击左下角继续，才会恢复自动记录。") : uiText("点击保存已暂停。授予网站权限也会保留暂停；点击继续后才恢复。") : hostGranted ? uiText("已经授予网站权限。关闭全站自动会撤销该权限，恢复点击采集；现有记录保留。") : uiText("安装后不默认读取所有网站。点击下方按钮授权后，前台浏览即可自动保存。");
   $("settings-enable-auto").hidden = !extension || hostGranted;
   $("settings-disable-auto").hidden = !extension || !hostGranted;
-  $("onboarding").hidden = !extension || demo || view === "tabs" || hostGranted || onboardingDismissed;
+  $("onboarding").hidden = !extension || demo || view === "tabs" || hostGranted || config.tabMemoryEnabled || onboardingDismissed;
   $("settings-tab-copy").textContent = config.tabMemoryEnabled ? config.paused ? uiText("历史标签已开启，但全局暂停中；明确继续后才收录。关闭历史标签不会撤销正文授权。") : uiText("历史标签已开启，仅记录元数据；关闭不会撤销正文授权。") : uiText("历史标签默认关闭，可在历史标签入口主动开启，无需全站正文授权。");
   renderWelcome();
 }
@@ -313,7 +313,7 @@ async function render() {
   $("yesterday-count").textContent = records.filter((r) => !r.archived && visitedOn(r, yesterdayKey())).length;
   $("result-label").textContent = query ? uiHtml`搜索「${query}」` : topic ? uiHtml`${topicCaption(topic)} · 相关内容` : view === "yesterday" ? uiText("昨天留下的内容") : uiText("你的阅读记录");
   renderTopics(); renderDigest(); renderWelcome();
-  $("onboarding").hidden = !extension || demo || view === "tabs" || hostGranted || onboardingDismissed;
+  $("onboarding").hidden = !extension || demo || view === "tabs" || hostGranted || config.tabMemoryEnabled || onboardingDismissed;
   let pages;
   $("search-warning").hidden = !query || !workerFailed;
   if (invalidRange) pages = [];
@@ -357,7 +357,7 @@ async function render() {
       </button>
       <div class="card-tags">${[...(record.topics || []), ...(record.tags || [])].slice(0, 4).map((t) => `<button class="tag" data-topic="${escape(t)}">${escape(topicCaption(t))}</button>`).join("") || uiText('<span class="tag">未分类</span>')}</div>
       <div class="card-footer"><span>◷ ${record.tabMemory && view === "tabs" ? uiHtml`最近收下/打开 ${date(record.tabMemory.lastOpened)}` : date(record.lastVisited)} · ${(record.visits || []).length} 次正文保存</span><button data-action="archive" aria-label="${record.archived ? uiText("移出归档") : uiText("归档")}">${record.archived ? "↶" : "▤"}</button></div>
-      ${record.tabMemory ? uiHtml`<div class="tab-memory-meta"><span>${record.tabMemory.pending ? uiText("待处理") : uiText("已处理")} · ${record.captureStatus === "article" ? uiText("已有正文") : uiText("仅链接")} · ${record.tabMemory.openCount} 次打开/收下线索</span><small>首次收下/打开 ${date(record.tabMemory.firstOpened)} · 来源：${escape(tabSource(record))}</small><div><button data-action="reopen" class="secondary-button">重新打开 ↗</button><button data-action="process" class="secondary-button">${record.tabMemory.pending ? uiText("标为已处理") : uiText("设为待处理")}</button></div></div>` : ""}
+      ${record.tabMemory ? (() => { const source = tabSource(record); return uiHtml`<div class="tab-memory-meta"><span>${record.tabMemory.pending ? uiText("待处理") : uiText("已处理")} · ${record.captureStatus === "article" ? uiText("已有正文") : uiText("仅链接")}${record.tabMemory.openCount > 1 ? uiHtml` · 打开 ${record.tabMemory.openCount} 次` : ""}</span><small>保存于 ${date(record.tabMemory.firstOpened)}${source ? uiHtml` · ${escape(source)}` : ""}</small><div><button data-action="reopen" class="secondary-button">重新打开 ↗</button><button data-action="process" class="secondary-button">${record.tabMemory.pending ? uiText("标为已处理") : uiText("设为待处理")}</button></div></div>`; })() : ""}
     </div>`;
   }).join("");
   const displayed = Math.min(pages.length, visibleCount);
@@ -388,7 +388,8 @@ async function changePage(id, changes) {
 }
 function tabSource(record) {
   const source = [...record.tabMemory.opens].reverse().find((item) => item.source)?.source;
-  return source ? uiHtml`${new URL(source.url).hostname}（收录时父标签线索）` : uiText("未知（无可靠父标签关系）");
+  if (!source) return "";
+  try { return uiHtml`来自 ${new URL(source.url).hostname.replace(/^www\./, "")}`; } catch { return ""; }
 }
 function showReader(id, {preserveDraft = false, preserveTab = false} = {}) {
   const record = records.find((r) => r.id === id);
@@ -399,7 +400,8 @@ function showReader(id, {preserveDraft = false, preserveTab = false} = {}) {
   $("reader-meta").textContent = uiHtml`${record.siteName} ${record.author ? `· ${record.author}` : ""} · 首次保存 ${date(record.firstVisited, true)}`;
   try { $("original-link").href = canonicalUrl(record.url); $("original-link").hidden = false; } catch { $("original-link").hidden = true; }
   $("reader-tab-memory").hidden = !record.tabMemory;
-  $("reader-tab-memory").textContent = record.tabMemory ? uiHtml`${record.tabMemory.pending ? uiText("待处理") : uiText("已处理")} · 首次打开 ${date(record.tabMemory.firstOpened, true)} · 最近打开 ${date(record.tabMemory.lastOpened, true)} · 来源：${tabSource(record)}。首次开启时已有标签只知收下时间；后续记录打开时间，不代表读完。` : "";
+  const readerSource = record.tabMemory ? tabSource(record) : "";
+  $("reader-tab-memory").textContent = record.tabMemory ? uiHtml`${record.tabMemory.pending ? uiText("待处理") : uiText("已处理")} · 首次打开 ${date(record.tabMemory.firstOpened, true)} · 最近打开 ${date(record.tabMemory.lastOpened, true)}${readerSource ? uiHtml` · ${readerSource}` : ""}` : "";
   $("reader-status").textContent = record.captureStatus === "article" ? record.truncated ? uiText("正文已保存 · 长内容已截断") : uiText("正文已保存在本机") : uiText("仅保存链接与短内容");
   $("reader-summary").textContent = !record.text ? uiText("该网页暂无可提取的正文，你仍可通过上方链接打开原网页。") : record.summarySource === "body" ? record.summary : summarize(record.text);
   $("reader-text").textContent = record.text || uiText("该网页暂无可提取的正文，你仍可通过上方链接打开原网页。");
@@ -539,6 +541,7 @@ async function setTabMemory(enabled) {
   await loadSettings(); await refresh();
   toast(enabled ? result.paused ? uiText("已开启历史标签，仍暂停；点击继续后才收录") : uiHtml`历史标签已开启，本次收下 ${result.count} 个标签` : uiText("已关闭历史标签记录；正文授权及已有内容保留"));
 }
+$("onboarding-enable-tabs").onclick = () => void guarded(() => setTabMemory(true));
 $("enable-tab-memory").onclick = () => void guarded(() => setTabMemory(true));
 $("disable-tab-memory").onclick = () => void guarded(() => setTabMemory(false));
 $("collect-open-tabs").onclick = () => void guarded(async () => {
@@ -554,7 +557,8 @@ function requestBetaOrigin() {
 }
 async function renderBeta(restoreDraft = false) {
   const status = await requestMessage({type: "BETA_STATUS"});
-  $("beta-service-status").textContent = status.configured ? uiHtml`反馈服务：${status.origin}。统计${status.consent ? uiText("已同意") : uiText("未同意")}，待发 ${status.queued} 项。${localizeMessage(status.error)}` : uiText("当前候选尚未配置反馈服务，不会向生产地址试写；可使用邮件反馈。");
+  $("beta-configured-area").hidden = !status.configured;
+  $("beta-service-status").textContent = status.configured ? uiHtml`反馈服务：${status.origin}。统计${status.consent ? uiText("已同意") : uiText("未同意")}，待发 ${status.queued} 项。${localizeMessage(status.error)}` : uiText("欢迎通过邮件告诉我们你的使用体验、问题或建议。反馈完全自愿，请勿附带私人浏览记录。");
   $("beta-enable").hidden = status.consent;
   $("beta-disable").hidden = !status.consent;
   $("beta-enable").disabled = !status.configured;

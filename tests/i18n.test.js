@@ -42,3 +42,11 @@ test('Every shipped language preserves private interpolations and product errors
  }
  await setLanguage('en');
 });
+
+test('All built-in product topics are translated in every non-zh-CN locale',async()=>{
+ const {UI_CATALOGS,SUPPORTED_LANGUAGES}=await import('../extension/i18n.js');
+ const topics=['人工智能','开发','产品设计','商业','阅读生活','其他阅读'];
+ for(const lang of SUPPORTED_LANGUAGES.filter(l=>l!=='zh-CN')){
+  for(const topic of topics) assert.ok(UI_CATALOGS[lang][topic],`${lang} missing topic ${topic}`);
+ }
+});
