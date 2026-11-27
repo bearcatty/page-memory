@@ -18,4 +18,5 @@ const server=createServer(async(req,res)=>{
     res.writeHead(200,{"Content-Type":mime[extname(file)]||"application/octet-stream","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":csp});res.end(await readFile(file));
   }catch {res.writeHead(404,{"Content-Type":"text/html; charset=utf-8"});res.end(await readFile(resolve(root,"404.html")));}
 });
-server.listen(4174,"127.0.0.1",()=>console.log("拾页官网预览：http://127.0.0.1:4174"));
+const port=Number(process.env.PORT || 4174);
+server.listen(port,"127.0.0.1",()=>console.log(`拾页官网预览：http://127.0.0.1:${port}`));

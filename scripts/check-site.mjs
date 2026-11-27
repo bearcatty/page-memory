@@ -27,6 +27,7 @@ assert.ok(!all.some(path=>/\.(?:sqlite3?(?:-wal|-shm)?|db|py|pem|key)$/.test(pat
 let links=0;
 for(const file of htmlFiles) {
   const html=await readFile(file,"utf8");
+  if(file===resolve(root,'google47967a21b8b751c2.html')){assert.equal(html.trim(),'google-site-verification: google47967a21b8b751c2.html');continue;}
   assert.match(html,/<!doctype html>/i,`${file}: missing HTML document`);
   assert.match(html,/<title>[^<]+<\/title>/,`${file}: missing title`);
   for(const [,url] of html.matchAll(/\b(?:href|src)="([^"#]+)"/g)) {
@@ -48,7 +49,7 @@ const manifest=JSON.parse(await readFile(resolve(root,"../extension/manifest.jso
 const archive=`page-memory-${manifest.version}${buildProfile().suffix}.zip`;
 const hash=createHash("sha256").update(await readFile(resolve(root,"downloads",archive))).digest("hex");
 assert.match(await readFile(resolve(root,"downloads",`${archive}.sha256`),"utf8"),new RegExp(`^${hash}`));
-assert.match(await readFile(resolve(root,"index.html"),"utf8"),/不必再靠/);
+assert.match(await readFile(resolve(root,"index.html"),"utf8"),/没读完的标签/);
 assert.doesNotMatch(await readFile(resolve(root,"index.html"),"utf8"),/http-equiv="refresh"/);
 assert.match(await readFile(resolve(root,"app/index.html"),"utf8"),/点击浏览器右上角/);
 assert.match(homepage, /href="mailto:hello@shiye\.app\?subject=/, "Missing feedback email entry");

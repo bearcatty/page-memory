@@ -1,7 +1,18 @@
 import {LANGUAGE_KEY, resolveLanguage} from './i18n.js';
 const hasEnglishPath=location.pathname.startsWith('/en/');
 let preferred='auto';try{preferred=localStorage.getItem(LANGUAGE_KEY)||'auto';}catch{}
-if (!hasEnglishPath && resolveLanguage(preferred)==='en') location.replace('/en'+location.pathname+location.search+location.hash);
+// Keep every language URL stable. Recommend a language; only a user follows it.
+const recommendation = resolveLanguage(preferred);
+if ((hasEnglishPath ? 'en' : 'zh-CN') !== recommendation) {
+  const link = document.querySelector(`[data-language="${recommendation}"]`);
+  if (link) {
+    link.dataset.recommended = 'true';
+    link.title = recommendation === 'en' ? 'Recommended language' : '推荐语言';
+    const note = document.createElement('small');
+    note.textContent = recommendation === 'en' ? ' (recommended)' : '（推荐）';
+    link.append(note);
+  }
+}
 for(const link of document.querySelectorAll('[data-language]'))link.addEventListener('click',()=>{try{localStorage.setItem(LANGUAGE_KEY,link.dataset.language);}catch{}});
 import {uiText, uiHtml} from "./i18n.js";
 const header = document.querySelector(".site-header");

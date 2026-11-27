@@ -1,0 +1,11 @@
+# International search entry: 2026-11-18
+
+Based on the published website commit 382a1e4. Integrates the previously prepared d186 SEO corrections while keeping the existing Chrome Web Store CTA, original ZIP d93f and static mail feedback. Tests inherit the already accepted 23e5de6 popup VM harness correction; no extension source or permissions change.
+
+English is the shared entry for US/UK/Canada/Australia, without duplicate country pages. `/de/` and `/ja/` are authored German/Japanese product introductions: selected as bounded experiments, not proven high-volume markets. They explicitly state that the extension UI supports English and simplified Chinese, and link to English setup/privacy help. Two English guides cover saving unread tabs and finding closed tabs; they distinguish Chrome's native recovery tools, saved links and optional page text. No claims of crash recovery, offline completeness, mobile sync or a translated app.
+
+The four home language variants have reciprocal hreflang and English x-default, each with its own canonical. English-only guides advertise only their real English equivalent. Sitemap grows from 8 to 12 actual indexable URLs. Every new page is linked from existing homepages, readable without JavaScript and does not add telemetry. Fixed language URLs no longer redirect to a different language. No Search Console property, DNS, account, new service or paid tool is created by this source change.
+
+SEO metadata and content can improve discoverability; deployment is not evidence of Google indexing, country ranking, acquisition or retention. Country/query baseline is unavailable: the current Search Console account opened the welcome/add-site screen. Verification and sitemap submission need their own concrete account scope. Do not infer zero organic users or guaranteed rankings.
+
+Sources reviewed: Google Search Central managing multi-regional sites / localized versions / sitemap overview / spam policies; Google Chrome Help manage tabs. Competitor primary homepages: one-tab.com and gettoby.com, used to identify common task language rather than copy claims or estimate traffic. Detailed audit and release locks live in shiye-control/international-seo-*.md/json.
