@@ -94,6 +94,75 @@ for (const prefix of ['', 'en/']) {
   const links=base==='/'?block:block.replace(/href="\/(?!\/)/g,`href="${base}`);
   html=html.replace('</main>',links+'</main>');await writeFile(path,html);
 }
+// Include the 8-locale static uninstall feedback page.
+await cp(resolve(root, "release-overlays/uninstall/feedback/uninstall"), resolve(output, "feedback/uninstall"), {recursive: true});
+
+// Include the 4 approved English reading guides on shiye.app.
+const GUIDE_SLUGS = [
+  ["onetab-alternative", "Compare a saved tab list with a local reading library. Find collected unread links by website or date without restoring every tab."],
+  ["session-buddy-alternative", "Choose between session restoration and finding unfinished reading. Understand what Shiye records locally and what it cannot restore."],
+  ["find-closed-unread-tabs", "Find a closed unread tab that Shiye has already collected, using a website, a date or a remembered word."],
+  ["local-tab-history-vs-session-restore", "Decide whether you need a collected reading link or an entire browser session, and understand local storage and backup limits."],
+];
+const guideInline = (text) => escape(text)
+  .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => {
+    const raw = url.replaceAll("&amp;", "&");
+    const extra = raw.startsWith("https:") ? ' target="_blank" rel="noopener noreferrer"' : "";
+    return `<a href="${escape(raw)}"${extra}>${label}</a>`;
+  })
+  .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+const guideMarkdown = (text) => {
+  const lines = text.split(/\r?\n/).filter((l) => !l.startsWith("!["));
+  const out = [];
+  let i = 1;
+  while (i < lines.length) {
+    const line = lines[i].trim();
+    if (!line) { i++; continue; }
+    if (line.startsWith("### ")) { out.push(`<h2>${guideInline(line.slice(4))}</h2>`); i++; continue; }
+    if (line.startsWith("|")) {
+      const rows = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) {
+        const cells = lines[i].trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim());
+        if (!cells.every((x) => /^:?-+:?$/.test(x))) rows.push(cells);
+        i++;
+      }
+      out.push(`<div class="guide-table" role="region" aria-label="Comparison table" tabindex="0"><table><thead><tr>${rows[0].map((x) => `<th scope="col">${guideInline(x)}</th>`).join("")}</tr></thead><tbody>${rows.slice(1).map((r) => `<tr>${r.map((x) => `<td>${guideInline(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      continue;
+    }
+    if (/^\d+\. /.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\d+\. /.test(lines[i].trim())) { items.push(lines[i].trim().replace(/^\d+\. /, "")); i++; }
+      out.push(`<ol>${items.map((x) => `<li>${guideInline(x)}</li>`).join("")}</ol>`);
+      continue;
+    }
+    const para = [line]; i++;
+    while (i < lines.length && lines[i].trim() && !lines[i].startsWith("### ") && !lines[i].startsWith("|") && !/^\d+\. /.test(lines[i])) { para.push(lines[i].trim()); i++; }
+    out.push(`<p>${guideInline(para.join(" "))}</p>`);
+  }
+  return out.join("");
+};
+const guideTpl = await readFile(resolve(output, "en/guides/save-unread-tabs/index.html"), "utf8");
+const guideHeader = guideTpl.match(/<header\b[\s\S]*?<\/header>/)[0];
+const guideFooter = guideTpl.match(/<footer\b[\s\S]*?<\/footer>/)[0];
+const guideTitles = {};
+for (const [slug, desc] of GUIDE_SLUGS) {
+  const draft = await readFile(resolve(root, "ops/web-20261120/guides", `${slug}.md`), "utf8");
+  const title = draft.split(/\r?\n/)[0].slice(2).trim();
+  guideTitles[slug] = title;
+  const url = `${config.domain}/en/guides/${slug}/`;
+  const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} | Shiye</title><meta name="description" content="${escape(desc)}"><meta name="robots" content="index,follow"><link rel="canonical" href="${url}"><link rel="alternate" hreflang="en" href="${url}"><meta property="og:type" content="article"><meta property="og:locale" content="en_US"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(desc)}"><meta property="og:url" content="${url}"><meta name="twitter:card" content="summary"><link rel="icon" href="${base}assets/favicon.png"><link rel="stylesheet" href="${base}assets/site.css"><style>.guide-copy{max-width:78ch;margin-inline:auto;overflow-wrap:anywhere}.guide-copy h2{margin-top:2rem}.guide-table{max-width:100%;overflow-x:auto;margin-block:1.5rem}.guide-table table{width:100%;border-collapse:collapse}.guide-table th,.guide-table td{padding:.75rem;border:1px solid #d9d7e8;text-align:left;vertical-align:top}.guide-copy li{margin-block:.6rem}</style>`;
+  const body = `<section class="page-hero shell"><p class="eyebrow">SHIYE GUIDES</p><h1>${escape(title)}</h1></section><article class="shell small-section guide-copy">${guideMarkdown(draft)}<p class="hint">Examples are fictional and do not describe your browsing history. No screenshot of an unreleased interface is used.</p></article>`;
+  const pageHtml = `<!doctype html><html lang="en"><head>${head}</head><body class="international-page">${guideHeader}<main id="main">${body}</main>${guideFooter}</body></html>`;
+  const target = resolve(output, "en/guides", slug, "index.html");
+  await mkdir(dirname(target), {recursive: true});
+  await writeFile(target, base === "/" ? pageHtml : pageHtml.replace(/href="\/(?!\/)/g, `href="${base}`));
+}
+{
+  const enHomePath = resolve(output, "en/index.html");
+  const enHome = await readFile(enHomePath, "utf8");
+  const listBlock = `<section class="shell small-section" id="reading-guides"><h2>Guides</h2><ul>${GUIDE_SLUGS.map(([s]) => `<li><a href="${base}en/guides/${s}/">${escape(guideTitles[s])}</a></li>`).join("")}</ul></section>`;
+  await writeFile(enHomePath, enHome.replace("</main>", `${listBlock}</main>`));
+}
 // Preserve previously published privacy links without exposing the source repository.
 await cp(resolve(output,"privacy/index.html"),resolve(output,"privacy.html"));
 await cp(resolve(output,"en/privacy/index.html"),resolve(output,"en/privacy.html"));
@@ -111,6 +180,7 @@ for (const file of ["app.html","app.css","app.js","core.js","db.js","demo.js","s
 await writeFile(resolve(output,"robots.txt"),`User-agent: *\nAllow: /\n# Low-value HTML is crawlable so its noindex can be read.\nDisallow: /downloads/\nDisallow: /ops/\nDisallow: /en/ops/\nDisallow: /api/\nSitemap: ${config.domain}/sitemap.xml\n`);
 const locations = pages.filter(p=>!p.noindex).flatMap(p=>[`${config.domain}${p.route ? `/${p.route}/` : "/"}`,`${config.domain}/en/${p.route ? `${p.route}/` : ""}`]);
 locations.push(...international.map(p=>`${config.domain}/${p.route}/`));
+locations.push(...GUIDE_SLUGS.map(([slug])=>`${config.domain}/en/guides/${slug}/`));
 await writeFile(resolve(output,"sitemap.xml"),`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${locations.map(url=>`<url><loc>${url}</loc></url>`).join("")}</urlset>`);
 const structuredHashes = ['zh-CN', 'en'].map(language => {
   const canonical = `${config.domain}${language === 'en' ? '/en/' : '/'}`;
