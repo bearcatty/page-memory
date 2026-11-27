@@ -81,7 +81,10 @@ npm run package       # 产出 artifacts/page-memory-*.zip（勿把 zip 提交�
 2. 若动到权限/注入/background/capture：再跑 `npm run smoke`
 3. 若行为或数据流有隐私相关变化：同步改 `privacy.html`、`PRIVACY.md`、`docs/chrome-web-store.md`
 4. 升版本：只改 `extension/manifest.json` 的 `version`（以及需要时 `package.json`），再 `npm run package`
-5. 提交本仓库并 `git push` 到 `bearcatty/page-memory`（不要推进上层 monorepo）
+5. 提交仅限本仓库（不要推进上层 monorepo）。**GitHub 推送会自动触发 Actions 部署，必须将 push 视为生产发布，而非普通保存。**
+   - 用户已明确要求每次推送前谨慎检查；不得沿用此前“修改后自动 push”的约定。
+   - 推送前检查完整待推送差异、目标分支、工作流触发条件与相关验证结果，确认部署范围符合本次授权。
+   - 普通修改默认先完成本地实现与验证；用户明确要求推送或发布时再执行。
 
 ## 商店与隐私 URL
 
