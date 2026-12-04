@@ -6,6 +6,13 @@ const copy = new Map([
   ['关闭后按域名、日期或待处理状态找回；浏览记录仅存本机，无需账号。正文保存另行选择。', 'Find them after closing by domain, date or pending status. Browsing records stay on your device; no account needed. Saving page text is a separate choice.'],
   ['◉ 浏览记录仅存本机', '◉ Browsing records stay local'],
   ['◇ 标签记录需主动开启', '◇ Tab memory is opt-in'],
+  ['两种保存模式对比', 'Compare two saving modes'],
+  ['记住标签链接', 'Remember tab links'],
+  ['默认关闭，主动开启 · 仅记链接，不需全站正文权限', 'Off by default (opt-in) · Links only, no full-site text permission'],
+  ['示例：放心关掉 40 个未读标签，次日按域名或日期找回。', 'Example: close 40 unread tabs guilt-free and find links by domain or date later.'],
+  ['保存网页正文', 'Save page text'],
+  ['默认点击保存 · 自动提取正文需另行授权网站访问', 'Click-to-save by default · Auto-capture requires optional site access'],
+  ['示例：忘了标题，输入正文里记得的一个短词即可高亮找回。', 'Example: forgot the title? Search any remembered phrase with instant highlights.'],
 ]);
 export function localizeSite(html, language) {
   if (language !== 'en') return html;
