@@ -26,3 +26,32 @@ export function demoPages() {
     return {...page, topics: [topic], starred: i === 0, demo: true};
   });
 }
+
+export function welcomeGuidePage(language = currentLanguage(), now = Date.now()) {
+  const isZh = String(language || "").toLowerCase().startsWith("zh");
+  const spec = isZh
+    ? {
+        title: "欢迎使用拾页：10 秒学会保存网页与本机全文搜索",
+        url: "https://shiye.app/help/",
+        topic: "使用指南",
+        text: [
+          "欢迎使用拾页（Shiye）。你保存的所有网页都 100% 留在当前浏览器的本地 IndexedDB 中，无需账号，也不上传云端。",
+          "三种保存方式：\n1. 点击保存（默认）：浏览文章时点击浏览器右上角的「拾页」图标，把当前页正文留在本机。\n2. 历史标签（免额外权限）：开启后可放心关闭几十个未读标签，后续按标题、网址或日期找回。\n3. 全站自动保存（可选）：在「设置与数据」中授权后，平时读过的网页会自动入库，以后像搜本地文档一样搜网页正文。",
+          "现在就试一次全文搜索：关掉这篇详情，在顶部搜索框输入「IndexedDB」或「离线全文」试试。Chrome 自带历史记录只能搜标题，拾页可以直接搜到正文里的原话。",
+          "熟悉后，你可以随时点击下方「删除这条记录」移除这篇引导页。",
+        ].join("\n"),
+      }
+    : {
+        title: "Welcome to Shiye: Save Tabs and Full-Text Search Locally",
+        url: "https://shiye.app/en/help/",
+        topic: "Getting Started",
+        text: [
+          "Welcome to Shiye (Page Memory). Everything you save stays 100% local in your browser's IndexedDB with no account and no cloud upload.",
+          "Three ways to save:\n1. Click to save (default): Click the Shiye icon in Chrome's toolbar on any article to save its full text locally.\n2. Remember unread tabs: Turn on Tab History to close 50+ unread tabs safely and find them later by title, URL, or date.\n3. Hands-free full-text history (optional): Enable Auto-Capture in Settings so pages you read are indexed automatically.",
+          "Try full-text search right now: Close this reader and type \"IndexedDB\" or \"Ctrl+H\" in the search bar at the top. Unlike Chrome's Ctrl+H (which only searches titles and URLs), Shiye finds words inside the body text.",
+          "Once you're ready, you can delete this starter guide anytime using the Delete button below.",
+        ].join("\n"),
+      };
+  const page = mergeCapture(undefined, {title: spec.title, url: spec.url, text: spec.text, navigationId: "welcome-guide"}, now);
+  return {...page, topics: [spec.topic], starred: false};
+}

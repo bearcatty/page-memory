@@ -1,6 +1,7 @@
-import {uiText, uiHtml, initLanguage} from "./i18n.js";
+import {uiText, uiHtml, initLanguage, currentLanguage} from "./i18n.js";
 import {DEFAULT_SETTINGS, canonicalUrl, isExcluded, mergeCapture, yesterdayKey, visitedOn} from "./core.js";
 import {allPages, mutatePage, deleteAllPages, saveTabMetadata} from "./db.js";
+import {welcomeGuidePage} from "./demo.js";
 
 import {BETA_API_BASE} from "./beta-config.js";
 import {createBetaClient, betaPlatform} from "./beta-client.js";
@@ -216,7 +217,14 @@ chrome.runtime.onInstalled.addListener(async ({reason}) => {
   await chrome.alarms.create("daily-review", {periodInMinutes: 60});
   await badge(); await injectActiveTabs();
   void resumeBeta().catch(console.error);
-  if (reason === "install") await chrome.tabs.create({url: chrome.runtime.getURL("app.html")});
+  if (reason === "install") {
+    await localeReady;
+    if ((await allPages()).length === 0) {
+      const guide = welcomeGuidePage(currentLanguage());
+      await mutatePage(guide.id, (existing) => existing || guide, {explicit: true}).catch(() => {});
+    }
+    await chrome.tabs.create({url: chrome.runtime.getURL("app.html")});
+  }
 });
 chrome.runtime.onStartup.addListener(async () => {
   await chrome.alarms.create("daily-review", {periodInMinutes: 60});
