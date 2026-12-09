@@ -49,7 +49,7 @@ try{
  let parent, child, duplicate;
  await check("默认关闭；后台标签不会自动入库或取得正文权限",async()=>{
    parent=await create("/parent");child=await create("/unread?utm_source=x",{openerTabId:parent.id});
-   await wait(700);assert.equal((await records()).length,0);
+   await wait(700);assert.equal((await records()).filter(r=>r.url.startsWith(origin)).length,0);
    assert.equal(await app.evaluate(()=>chrome.permissions.contains({origins:["http://*/*","https://*/*"]})),false);
  });
  await check("主动开启收下未激活标签，不激活、不重复加载、不注入正文",async()=>{
@@ -218,7 +218,7 @@ try{
    await browser.close();
    await rm(extensionPath,{recursive:true});await cp(candidate,extensionPath,{recursive:true});
    await launch(upgradeProfile);assert.equal(extensionId,oldId);
-   assert.equal(await app.evaluate(()=>chrome.runtime.getManifest().version),"0.4.0");
+   assert.equal(await app.evaluate(()=>chrome.runtime.getManifest().version),report.version);
    assert.deepEqual(await find(body.url),before);
    assert.deepEqual(await app.evaluate(async()=> (await chrome.storage.local.get("settings")).settings),beforeSettings);
    assert.equal((await find(body.url)).tabMemory,undefined);

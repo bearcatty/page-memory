@@ -1,16 +1,56 @@
 import {uiText, uiHtml, localizeMessage, initLanguage, localizeInitialDocument, formatLocalDate, currentLanguage} from "./i18n.js";
-import {DEFAULT_SETTINGS, localDateKey, visitedOn, canonicalUrl, isExcluded} from "./core.js";
+import {DEFAULT_SETTINGS, localDateKey, visitedOn, canonicalUrl, isExcluded, filterRecords} from "./core.js";
 import {allPages} from "./db.js";
 await initLanguage();
 localizeInitialDocument();
 const $ = (id) => document.getElementById(id);
 const origins = ["http://*/*", "https://*/*"];
-let config, hostGranted = false, busy = false;
+let config, hostGranted = false, busy = false, cachedPages = [], lastMatches = [];
 function message(text) { $("current-status").textContent = text; }
+function renderQuickResults() {
+  const input = $("quick-search");
+  const box = $("quick-results");
+  if (!input || !box || typeof box.replaceChildren !== "function") return;
+  const query = (input.value || "").trim();
+  if (!query) {
+    lastMatches = [];
+    box.hidden = true;
+    box.replaceChildren();
+    return;
+  }
+  const matches = filterRecords(cachedPages, {query, view: "all", sort: "recent"}).slice(0, 5);
+  lastMatches = matches;
+  box.hidden = false;
+  box.replaceChildren();
+  if (!matches.length) {
+    const empty = document.createElement("div");
+    empty.className = "quick-empty";
+    empty.textContent = uiText("没有找到匹配内容");
+    box.append(empty);
+    return;
+  }
+  for (const item of matches) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "quick-result-item";
+    const title = document.createElement("span");
+    title.className = "quick-result-title";
+    title.textContent = item.title || item.url;
+    const meta = document.createElement("span");
+    meta.className = "quick-result-meta";
+    meta.textContent = `${item.host || ""} · ${formatLocalDate(item.lastVisited || item.firstVisited)}`;
+    btn.append(title, meta);
+    btn.onclick = () => {
+      if (item.url) void chrome.tabs.create({url: item.url}).then(() => globalThis.close?.());
+    };
+    box.append(btn);
+  }
+}
 async function refresh() {
   hostGranted = await chrome.permissions.contains({origins});
   config = {...DEFAULT_SETTINGS, ...(await chrome.storage.local.get("settings")).settings};
   const pages = await allPages();
+  cachedPages = pages;
   $("grant").hidden = hostGranted;
   $("revoke").hidden = !hostGranted;
   $("mode-copy").textContent = hostGranted
@@ -22,6 +62,9 @@ async function refresh() {
   $("pause").textContent = config.paused ? uiText("继续保存") : uiText("暂停保存");
   $("dot").style.background = config.paused ? "#c9a96a" : hostGranted ? "#7bab95" : "#8f7db4";
   $("status-label").textContent = config.paused ? hostGranted ? uiText("自动记录 · 已暂停") : uiText("点击保存 · 已暂停") : hostGranted ? uiText("全站自动记录已开启") : uiText("手动保存模式");
+  const windowTabs = await chrome.tabs.query({currentWindow: true});
+  const eligibleCount = windowTabs.filter((t) => !t?.incognito && /^https?:/i.test(t?.url || "") && !isExcluded(t.url, config.excludedDomains)).length;
+  if ($("stash-tabs")) $("stash-tabs").textContent = eligibleCount > 0 ? uiHtml`收下当前窗口 ${eligibleCount} 个标签` : uiText("收下当前窗口未读标签");
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
   let text = uiText("打开普通网页即可保存");
   try {
@@ -33,6 +76,7 @@ async function refresh() {
   } catch { text = uiText("此页面无法采集，请打开普通网页"); }
   $("privacy").href = currentLanguage() !== "zh-CN" && currentLanguage() !== "zh-TW" ? "https://shiye.app/en/privacy/" : "https://shiye.app/privacy/";
   message(config.paused ? uiText("已停止保存，点击继续可恢复") : text);
+  renderQuickResults();
 }
 async function perform(action) {
   if (busy) return;
@@ -54,6 +98,28 @@ async function saveCurrent() {
   message(response.captureStatus === "article" ? uiText("保存完成 ✓ 正文已留在本机") : uiText("链接已保存，未提取到完整正文"));
 }
 $("save").onclick = () => void perform(saveCurrent);
+if ($("stash-tabs")) {
+  $("stash-tabs").onclick = () => void perform(async () => {
+    const closeTabs = Boolean($("stash-close")?.checked);
+    const res = await chrome.runtime.sendMessage({type: "STASH_WINDOW_TABS", closeTabs});
+    if (!res?.ok) throw new Error(res?.error || uiText("收下标签失败，请重试"));
+    if (res.paused) { message(uiText("保存已暂停")); return; }
+    await refresh();
+    message(res.closed > 0 ? uiHtml`已收下 ${res.saved} 个标签，并关闭 ${res.closed} 个非固定标签` : uiHtml`已收下当前窗口 ${res.saved} 个标签`);
+  });
+}
+if ($("quick-search")) {
+  $("quick-search").oninput = () => renderQuickResults();
+  $("quick-search").onkeydown = (event) => {
+    if (event.key === "Enter" && lastMatches.length) {
+      event.preventDefault();
+      void chrome.tabs.create({url: lastMatches[0].url}).then(() => globalThis.close?.());
+    } else if (event.key === "Escape") {
+      $("quick-search").value = "";
+      renderQuickResults();
+    }
+  };
+}
 $("open").onclick = () => void perform(async () => { await chrome.tabs.create({url: chrome.runtime.getURL("app.html")}); window.close(); });
 $("history").onclick = () => void perform(async () => { await chrome.tabs.create({url: chrome.runtime.getURL("app.html#tabs")}); window.close(); });
 $("pause").onclick = () => void perform(async () => { await chrome.storage.local.set({settings: {...config, paused: !config.paused}}); await refresh(); });

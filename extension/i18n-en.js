@@ -784,5 +784,20 @@ export const EN = {
   "默认模式（点击采集）": "Default mode: click-to-save",
   "默认点击工具栏「拾页」保存当前页。在设置中可随时开启所有网站自动记录。": "Click Shiye in the toolbar to save the current page. Enable all-site automatic saving in Settings whenever you choose.",
   "默认点击工具栏「拾页」即可保存当前页。": "Click Shiye in the toolbar to save the current page by default.",
-  "默认点击插件保存当前页。开启全站自动后，前台浏览网页即可保存。": "Click the extension to save by default. With all-site automatic saving enabled, foreground browsing can save pages automatically."
+  "默认点击插件保存当前页。开启全站自动后，前台浏览网页即可保存。": "Click the extension to save by default. With all-site automatic saving enabled, foreground browsing can save pages automatically.",
+  "本机全文搜索 · 随时找回网页": "Local full-text search · Find pages anytime",
+  "快速搜索已保存的标题或正文…": "Quick search saved titles or body text…",
+  "快速搜索已保存的标题或正文": "Quick search saved titles or body text",
+  "没有找到匹配内容": "No matching pages found",
+  "收下当前窗口未读标签": "Stash open tabs in this window",
+  "收下当前窗口 {0} 个标签": "Stash {0} open tabs in this window",
+  "收下后关闭非固定标签": "Close unpinned tabs after stashing",
+  "历史标签 ↗": "Tab history ↗",
+  "收下标签失败，请重试": "Could not stash tabs, please try again",
+  "已收下当前窗口 {0} 个标签": "Stashed {0} open tabs from this window",
+  "已收下 {0} 个标签，并关闭 {1} 个非固定标签": "Stashed {0} tabs and closed {1} unpinned tabs",
+  "导入 JSON / OneTab / 书签": "Import JSON / OneTab / Bookmarks",
+  "未在书签文件中找到可导入的 http/https 链接": "No http/https links found in this bookmarks file",
+  "未在文本中找到可导入的 OneTab 链接": "No importable OneTab links found in this text file",
+  "请导入拾页 JSON、OneTab 文本或 Chrome 书签 HTML 文件": "Please import a Shiye JSON backup, OneTab text file, or Chrome Bookmarks HTML file"
 };

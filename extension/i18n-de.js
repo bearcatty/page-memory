@@ -435,5 +435,20 @@ export const DE = {
   "默认最小权限 · 可选全站自动": "Minimale Standardberechtigungen · Optionale Automatik",
   "默认点击工具栏「拾页」保存当前页。在设置中可随时开启所有网站自动记录。": "Shiye in der Symbolleiste anklicken, um diese Seite zu speichern. Automatik jederzeit in den Einstellungen aktivieren.",
   "默认点击工具栏「拾页」即可保存当前页。": "Standardmäßig Shiye in der Symbolleiste anklicken, um diese Seite zu speichern.",
-  "默认点击插件保存当前页。开启全站自动后，前台浏览网页即可保存。": "Standardmäßig per Klick speichern. Mit aktivierter Website-Automatik können Vordergrundseiten automatisch gespeichert werden."
+  "默认点击插件保存当前页。开启全站自动后，前台浏览网页即可保存。": "Standardmäßig per Klick speichern. Mit aktivierter Website-Automatik können Vordergrundseiten automatisch gespeichert werden.",
+  "本机全文搜索 · 随时找回网页": "Lokale Volltextsuche · Seiten jederzeit finden",
+  "快速搜索已保存的标题或正文…": "Gespeicherte Titel oder Texte suchen…",
+  "快速搜索已保存的标题或正文": "Gespeicherte Titel oder Texte suchen",
+  "没有找到匹配内容": "Keine passenden Seiten gefunden",
+  "收下当前窗口未读标签": "Offene Tabs dieses Fensters sichern",
+  "收下当前窗口 {0} 个标签": "{0} offene Tabs dieses Fensters sichern",
+  "收下后关闭非固定标签": "Nicht angepinnte Tabs danach schließen",
+  "历史标签 ↗": "Tab-Verlauf ↗",
+  "收下标签失败，请重试": "Tabs konnten nicht gesichert werden",
+  "已收下当前窗口 {0} 个标签": "{0} Tabs aus diesem Fenster gesichert",
+  "已收下 {0} 个标签，并关闭 {1} 个非固定标签": "{0} Tabs gesichert und {1} geschlossen",
+  "导入 JSON / OneTab / 书签": "JSON / OneTab / Lesezeichen importieren",
+  "未在书签文件中找到可导入的 http/https 链接": "Keine http/https-Links in der Lesezeichendatei gefunden",
+  "未在文本中找到可导入的 OneTab 链接": "Keine OneTab-Links in dieser Textdatei gefunden",
+  "请导入拾页 JSON、OneTab 文本或 Chrome 书签 HTML 文件": "Bitte Shiye-JSON, OneTab-Text oder Chrome-Lesezeichen-HTML importieren"
 };

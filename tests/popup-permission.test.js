@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import vm from "node:vm";
-import {DEFAULT_SETTINGS, localDateKey, visitedOn, canonicalUrl, isExcluded} from "../extension/core.js";
+import {DEFAULT_SETTINGS, localDateKey, visitedOn, canonicalUrl, isExcluded, filterRecords} from "../extension/core.js";
 import {EN} from "../extension/i18n-en.js";
 import {UI_CATALOGS} from "../extension/i18n.js";
 
@@ -51,7 +51,7 @@ async function popup({paused, granted = false, answer = true}) {
   // the browser loads popup.js as a module, while VM Script has no top-level await.
   await vm.runInNewContext(`(async () => {\n${languageSource}\n${source}\n})()`, {
     chrome, document, navigator: {language: "zh-CN"}, NodeFilter: {SHOW_TEXT: 4}, EN, DE:UI_CATALOGS.de, ES:UI_CATALOGS.es, FR:UI_CATALOGS.fr, JA:UI_CATALOGS.ja, PT_BR:UI_CATALOGS["pt-BR"], ZH_TW:UI_CATALOGS["zh-TW"],
-    DEFAULT_SETTINGS, localDateKey, visitedOn, canonicalUrl, isExcluded, allPages: async () => [],
+    DEFAULT_SETTINGS, localDateKey, visitedOn, canonicalUrl, isExcluded, filterRecords, allPages: async () => [],
   });
   await settle(() => node("pause").textContent && !node("pause").disabled);
   return {node, writes, messages, release, settings: () => stored,

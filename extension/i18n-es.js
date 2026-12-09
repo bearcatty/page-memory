@@ -435,5 +435,20 @@ export const ES = {
   "默认最小权限 · 可选全站自动": "Permisos mínimos por defecto · Guardado automático opcional",
   "默认点击工具栏「拾页」保存当前页。在设置中可随时开启所有网站自动记录。": "Pulsa Shiye en la barra para guardar esta página. Activa el guardado automático en Ajustes cuando quieras.",
   "默认点击工具栏「拾页」即可保存当前页。": "Por defecto, pulsa Shiye en la barra para guardar esta página.",
-  "默认点击插件保存当前页。开启全站自动后，前台浏览网页即可保存。": "Por defecto, guarda con un clic. Con el guardado automático en todos los sitios, las páginas en primer plano pueden guardarse automáticamente."
+  "默认点击插件保存当前页。开启全站自动后，前台浏览网页即可保存。": "Por defecto, guarda con un clic. Con el guardado automático en todos los sitios, las páginas en primer plano pueden guardarse automáticamente.",
+  "本机全文搜索 · 随时找回网页": "Búsqueda local de texto completo",
+  "快速搜索已保存的标题或正文…": "Buscar títulos o contenido guardado…",
+  "快速搜索已保存的标题或正文": "Buscar títulos o contenido guardado",
+  "没有找到匹配内容": "No se encontraron páginas",
+  "收下当前窗口未读标签": "Guardar pestañas de esta ventana",
+  "收下当前窗口 {0} 个标签": "Guardar {0} pestañas de esta ventana",
+  "收下后关闭非固定标签": "Cerrar pestañas no fijadas después",
+  "历史标签 ↗": "Historial de pestañas ↗",
+  "收下标签失败，请重试": "No se pudieron guardar las pestañas",
+  "已收下当前窗口 {0} 个标签": "Se guardaron {0} pestañas de esta ventana",
+  "已收下 {0} 个标签，并关闭 {1} 个非固定标签": "Se guardaron {0} pestañas y se cerraron {1}",
+  "导入 JSON / OneTab / 书签": "Importar JSON / OneTab / Marcadores",
+  "未在书签文件中找到可导入的 http/https 链接": "No se encontraron enlaces http/https en el archivo",
+  "未在文本中找到可导入的 OneTab 链接": "No se encontraron enlaces de OneTab en el texto",
+  "请导入拾页 JSON、OneTab 文本或 Chrome 书签 HTML 文件": "Importa un JSON de Shiye, texto de OneTab o HTML de marcadores"
 };

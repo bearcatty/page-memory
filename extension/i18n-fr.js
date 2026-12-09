@@ -435,5 +435,20 @@ export const FR = {
   "默认最小权限 · 可选全站自动": "Autorisations minimales par défaut · Automatisme facultatif",
   "默认点击工具栏「拾页」保存当前页。在设置中可随时开启所有网站自动记录。": "Cliquez sur Shiye dans la barre d’outils pour enregistrer cette page. Activez l’automatisme dans les paramètres quand vous le souhaitez.",
   "默认点击工具栏「拾页」即可保存当前页。": "Par défaut, cliquez sur Shiye dans la barre d’outils pour enregistrer cette page.",
-  "默认点击插件保存当前页。开启全站自动后，前台浏览网页即可保存。": "Enregistrez au clic par défaut. Avec l’automatisme sur tous les sites, les pages au premier plan peuvent être enregistrées automatiquement."
+  "默认点击插件保存当前页。开启全站自动后，前台浏览网页即可保存。": "Enregistrez au clic par défaut. Avec l’automatisme sur tous les sites, les pages au premier plan peuvent être enregistrées automatiquement.",
+  "本机全文搜索 · 随时找回网页": "Recherche plein texte locale · Retrouvez vos pages",
+  "快速搜索已保存的标题或正文…": "Rechercher dans les titres ou textes…",
+  "快速搜索已保存的标题或正文": "Rechercher dans les titres ou textes",
+  "没有找到匹配内容": "Aucun résultat trouvé",
+  "收下当前窗口未读标签": "Mettre de côté les onglets ouverts",
+  "收下当前窗口 {0} 个标签": "Sauvegarder {0} onglets de cette fenêtre",
+  "收下后关闭非固定标签": "Fermer les onglets non épinglés ensuite",
+  "历史标签 ↗": "Historique des onglets ↗",
+  "收下标签失败，请重试": "Impossible de sauvegarder les onglets",
+  "已收下当前窗口 {0} 个标签": "{0} onglets de cette fenêtre sauvegardés",
+  "已收下 {0} 个标签，并关闭 {1} 个非固定标签": "{0} onglets sauvegardés et {1} fermés",
+  "导入 JSON / OneTab / 书签": "Importer JSON / OneTab / Favoris",
+  "未在书签文件中找到可导入的 http/https 链接": "Aucun lien http/https trouvé dans ce fichier",
+  "未在文本中找到可导入的 OneTab 链接": "Aucun lien OneTab trouvé dans ce texte",
+  "请导入拾页 JSON、OneTab 文本或 Chrome 书签 HTML 文件": "Importez un JSON Shiye, un fichier OneTab ou un HTML de favoris"
 };

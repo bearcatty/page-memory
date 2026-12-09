@@ -5,6 +5,7 @@ import {BETA_API_BASE} from "./beta-config.js";
 import {betaOrigin} from "./beta-client.js";
 import {normalizeTabMemory} from "./tab-memory.js";
 import {demoPages} from "./demo.js";
+import {detectExternalImportFormat, parseBookmarksHtml, parseOneTabText} from "./importers.js";
 
 await initLanguage();
 localizeInitialDocument();
@@ -649,17 +650,28 @@ $("import-file").onchange = (event) => void guarded(async () => {
   try {
     if (demo) throw new Error(uiText("请加载正式扩展并退出演示后导入"));
     if (file.size > 50 * 1024 * 1024) throw new Error(uiText("文件超过 50 MB，请拆分导入"));
-    const data = JSON.parse(await file.text());
-    if (![1, 2].includes(data.version) || !Array.isArray(data.pages) || data.pages.length > 10000) throw new Error(uiText("请导入拾页导出的 JSON 文件"));
-    const incoming = data.pages.map((p) => {
-      if (!p || typeof p.url !== "string" || typeof p.title !== "string" || typeof p.text !== "string" || !Number.isFinite(p.firstVisited) || !Number.isFinite(p.lastVisited) || p.firstVisited <= 0 || p.lastVisited < p.firstVisited || p.lastVisited >= 8640000000000000) throw new Error(uiText("记录格式不正确"));
-      const normalized = mergeCapture(undefined, {url: canonicalUrl(p.url), title: p.title, text: p.text, author: p.author, siteName: p.siteName}, p.firstVisited);
-      const validVisits = Array.isArray(p.visits) ? p.visits.filter((n) => Number.isFinite(n) && n >= p.firstVisited && n <= p.lastVisited) : [];
-      const memory = data.version === 2 ? normalizeTabMemory(p.tabMemory) : undefined;
-      if (data.version === 2 && p.tabMemory && !memory) throw new Error(uiText("历史标签元数据格式不正确"));
-      const visits = memory && !p.text && !validVisits.length ? [] : validVisits.length ? [...new Set(validVisits)].sort((a, b) => a - b) : [p.firstVisited, ...(p.lastVisited > p.firstVisited ? [p.lastVisited] : [])];
-      return {...normalized, ...(memory ? {tabMemory: memory} : {}), ...(p.truncated === true ? {truncated: true} : {}), visits, lastVisited: p.lastVisited, starred: p.starred === true, archived: p.archived === true, tags: Array.isArray(p.tags) ? p.tags.filter((s) => typeof s === "string").map((s) => s.slice(0, 40)).slice(0, 20) : []};
-    });
+    const rawText = await file.text();
+    const format = detectExternalImportFormat(rawText, file.name);
+    let incoming;
+    if (format === "bookmarks-html") {
+      incoming = parseBookmarksHtml(rawText);
+      if (!incoming.length) throw new Error(uiText("未在书签文件中找到可导入的 http/https 链接"));
+    } else if (format === "onetab-text") {
+      incoming = parseOneTabText(rawText);
+      if (!incoming.length) throw new Error(uiText("未在文本中找到可导入的 OneTab 链接"));
+    } else {
+      const data = JSON.parse(rawText);
+      if (![1, 2].includes(data.version) || !Array.isArray(data.pages) || data.pages.length > 10000) throw new Error(uiText("请导入拾页 JSON、OneTab 文本或 Chrome 书签 HTML 文件"));
+      incoming = data.pages.map((p) => {
+        if (!p || typeof p.url !== "string" || typeof p.title !== "string" || typeof p.text !== "string" || !Number.isFinite(p.firstVisited) || !Number.isFinite(p.lastVisited) || p.firstVisited <= 0 || p.lastVisited < p.firstVisited || p.lastVisited >= 8640000000000000) throw new Error(uiText("记录格式不正确"));
+        const normalized = mergeCapture(undefined, {url: canonicalUrl(p.url), title: p.title, text: p.text, author: p.author, siteName: p.siteName}, p.firstVisited);
+        const validVisits = Array.isArray(p.visits) ? p.visits.filter((n) => Number.isFinite(n) && n >= p.firstVisited && n <= p.lastVisited) : [];
+        const memory = data.version === 2 ? normalizeTabMemory(p.tabMemory) : undefined;
+        if (data.version === 2 && p.tabMemory && !memory) throw new Error(uiText("历史标签元数据格式不正确"));
+        const visits = memory && !p.text && !validVisits.length ? [] : validVisits.length ? [...new Set(validVisits)].sort((a, b) => a - b) : [p.firstVisited, ...(p.lastVisited > p.firstVisited ? [p.lastVisited] : [])];
+        return {...normalized, ...(memory ? {tabMemory: memory} : {}), ...(p.truncated === true ? {truncated: true} : {}), visits, lastVisited: p.lastVisited, starred: p.starred === true, archived: p.archived === true, tags: Array.isArray(p.tags) ? p.tags.filter((s) => typeof s === "string").map((s) => s.slice(0, 40)).slice(0, 20) : []};
+      });
+    }
     const existing = new Set((await allPages()).map((p) => p.id));
     const unique = new Map(incoming.map((p) => [p.id, p]));
     const additions = [...unique.values()].filter((p) => !existing.has(p.id));

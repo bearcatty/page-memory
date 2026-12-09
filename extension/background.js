@@ -148,6 +148,36 @@ async function collectOpenTabs(explicit = false) {
   for (const tab of await chrome.tabs.query({})) if (await observeTab(tab, {snapshot: true}, explicit)) count++;
   return {ok: true, count};
 }
+async function stashWindowTabs(closeTabs = false) {
+  const config = await settings();
+  if (config.paused || clearing) return {ok: true, paused: true, saved: 0, closed: 0};
+  const tabs = await chrome.tabs.query({currentWindow: true});
+  const now = Date.now();
+  const stashed = [];
+  for (const tab of tabs) {
+    if (!Number.isInteger(tab?.id) || tab.incognito) continue;
+    const url = safeTabUrl(tab.pendingUrl || tab.url);
+    if (!url || isExcluded(url, config.excludedDomains)) continue;
+    const saved = await saveTabMetadata(
+      {url, title: (tab.title || "").slice(0, 500), eventId: crypto.randomUUID(), openedAt: now, source: null, newOpen: true, timeSource: "snapshot"},
+      {explicit: true},
+    );
+    if (saved) stashed.push(tab);
+  }
+  let closed = 0;
+  if (closeTabs && stashed.length) {
+    const toClose = stashed.filter((tab) => !tab.pinned).map((tab) => tab.id);
+    if (toClose.length) {
+      if (tabs.length - toClose.length <= 0) {
+        await chrome.tabs.create({url: chrome.runtime.getURL("app.html#tabs")});
+      }
+      await chrome.tabs.remove(toClose).catch(() => {});
+      closed = toClose.length;
+    }
+  }
+  if (stashed.length) chrome.runtime.sendMessage({type: "PAGE_SAVED"}).catch(() => {});
+  return {ok: true, saved: stashed.length, closed};
+}
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (!message || typeof message.type !== "string") return;
@@ -179,6 +209,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return message.enabled ? collectOpenTabs(false) : {ok: true, count: 0};
     });
     if (message.type === "COLLECT_OPEN_TABS") return serializeWrite(() => collectOpenTabs(message.restoreDeleted === true));
+    if (message.type === "STASH_WINDOW_TABS") return serializeWrite(() => stashWindowTabs(message.closeTabs === true));
     if (message.type === "OPEN_SAVED_TAB") {
       const saved = (await allPages()).find((page) => page.id === message.id);
       if (!saved || !safeTabUrl(saved.url)) throw new Error(uiText("记录已删除或网址不可打开"));
