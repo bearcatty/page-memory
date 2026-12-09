@@ -9,6 +9,11 @@ import {detectExternalImportFormat, parseBookmarksHtml, parseOneTabText} from ".
 
 await initLanguage();
 localizeInitialDocument();
+function syncButtonTooltips() {
+  document.querySelectorAll("button[aria-label]").forEach((btn) => { btn.title = btn.getAttribute("aria-label") || ""; });
+}
+syncButtonTooltips();
+document.addEventListener("shiye-language-change", syncButtonTooltips);
 const $ = (id) => document.getElementById(id);
 const extension = Boolean(globalThis.chrome?.runtime?.id);
 const HOST_ORIGINS = ["http://*/*", "https://*/*"];
@@ -427,10 +432,14 @@ function showReader(id, {preserveDraft = false, preserveTab = false} = {}) {
   $("reader-text").textContent = record.text || uiText("该网页暂无可提取的正文，你仍可通过上方链接打开原网页。");
   $("reader-star").textContent = record.starred ? "★" : "☆";
   $("reader-star").style.color = record.starred ? "#c49a46" : "";
-  $("reader-star").setAttribute("aria-label", record.starred ? uiText("取消长期保留") : uiText("长期保留"));
+  const starLabel = record.starred ? uiText("取消长期保留") : uiText("长期保留");
+  $("reader-star").setAttribute("aria-label", starLabel);
+  $("reader-star").title = starLabel;
   $("reader-star").setAttribute("aria-pressed", String(Boolean(record.starred)));
   $("reader-archive").textContent = record.archived ? "↶" : "▤";
-  $("reader-archive").setAttribute("aria-label", record.archived ? uiText("移出归档") : uiText("归档"));
+  const archiveLabel = record.archived ? uiText("移出归档") : uiText("归档");
+  $("reader-archive").setAttribute("aria-label", archiveLabel);
+  $("reader-archive").title = archiveLabel;
   if (!preserveDraft || !sameRecord || !tagsDirty) { $("tag-input").value = (record.tags || []).join(", "); tagsDirty = false; }
   $("tag-draft-status").hidden = !tagsDirty;
   $("reader-visits").replaceChildren();
