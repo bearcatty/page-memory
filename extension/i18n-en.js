@@ -799,5 +799,14 @@ export const EN = {
   "导入 JSON / OneTab / 书签": "Import JSON / OneTab / Bookmarks",
   "未在书签文件中找到可导入的 http/https 链接": "No http/https links found in this bookmarks file",
   "未在文本中找到可导入的 OneTab 链接": "No importable OneTab links found in this text file",
-  "请导入拾页 JSON、OneTab 文本或 Chrome 书签 HTML 文件": "Please import a Shiye JSON backup, OneTab text file, or Chrome Bookmarks HTML file"
+  "请导入拾页 JSON、OneTab 文本或 Chrome 书签 HTML 文件": "Please import a Shiye JSON backup, OneTab text file, or Chrome Bookmarks HTML file",
+  "直接填写并发送反馈，无需打开邮件客户端。完全匿名自愿，请勿附带私人浏览记录。": "Send feedback directly right here, no email app needed. Completely optional and anonymous; please do not include private browsing data.",
+  "反馈内容": "Feedback",
+  "直接写下你的想法、建议或遇到的问题（请勿填写私人浏览内容或网址）": "Share your thoughts, feature ideas, or bugs (please do not include private browsing content or URLs)",
+  "联系方式（选填）": "Contact (optional)",
+  "选填邮箱，方便我们回复你": "Optional email if you'd like a reply",
+  "直接发送反馈": "Send feedback",
+  "正在发送反馈…": "Sending feedback…",
+  "已收到你的反馈，感谢帮助拾页变得更好！": "Thanks! Your feedback has been received.",
+  "发送失败，请稍后重试或通过下方邮件联系我们。": "Could not send right now. Please try again or email us below."
 };

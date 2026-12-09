@@ -580,7 +580,8 @@ function requestBetaOrigin() {
 async function renderBeta(restoreDraft = false) {
   const status = await requestMessage({type: "BETA_STATUS"});
   $("beta-configured-area").hidden = !status.configured;
-  $("beta-service-status").textContent = status.configured ? uiHtml`反馈服务：${status.origin}。统计${status.consent ? uiText("已同意") : uiText("未同意")}，待发 ${status.queued} 项。${localizeMessage(status.error)}` : uiText("欢迎通过邮件告诉我们你的使用体验、问题或建议。反馈完全自愿，请勿附带私人浏览记录。");
+  if ($("direct-feedback-area")) $("direct-feedback-area").hidden = status.configured;
+  $("beta-service-status").textContent = status.configured ? uiHtml`反馈服务：${status.origin}。统计${status.consent ? uiText("已同意") : uiText("未同意")}，待发 ${status.queued} 项。${localizeMessage(status.error)}` : uiText("直接填写并发送反馈，无需打开邮件客户端。完全匿名自愿，请勿附带私人浏览记录。");
   $("beta-enable").hidden = status.consent;
   $("beta-disable").hidden = !status.consent;
   $("beta-enable").disabled = !status.configured;
@@ -597,6 +598,40 @@ $("feedback-btn").onclick = () => void guarded(async () => {
   await renderBeta(true); $("beta-dialog").showModal();
 });
 $("beta-close").onclick = () => $("beta-dialog").close();
+if ($("direct-feedback-form")) {
+  $("direct-feedback-form").onsubmit = (event) => {
+    event.preventDefault();
+    const msg = ($("direct-feedback-message").value || "").trim();
+    if (!msg) return;
+    const controls = [...$("direct-feedback-form").querySelectorAll("input,textarea,select,button")];
+    controls.forEach((n) => { n.disabled = true; });
+    $("direct-feedback-result").textContent = uiText("正在发送反馈…");
+    void (async () => {
+      try {
+        const res = await fetch("https://uninstall-api.shiye.app/feedback", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            category: $("direct-feedback-category").value,
+            message: msg.slice(0, 2000),
+            contact: ($("direct-feedback-contact").value || "").trim().slice(0, 200),
+            version: chrome.runtime?.getManifest?.().version || "",
+            lang: currentLanguage(),
+          }),
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        $("direct-feedback-result").textContent = uiText("已收到你的反馈，感谢帮助拾页变得更好！");
+        $("direct-feedback-form").reset();
+      } catch {
+        $("direct-feedback-result").textContent = uiText("发送失败，请稍后重试或通过下方邮件联系我们。");
+      } finally {
+        controls.forEach((n) => { n.disabled = false; });
+      }
+    })();
+  };
+}
 $("beta-enable").onclick = () => {
   const permission = requestBetaOrigin();
   void guarded(async () => {
