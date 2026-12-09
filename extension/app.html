@@ -9,7 +9,7 @@
 <body><label class="language-setting">Language / 语言 <select data-language-select aria-label="界面语言"><option value="auto">跟随浏览器</option><option value="zh-CN">简体中文</option><option value="en">English</option></select></label>
   <aside class="sidebar">
     <a class="brand" href="#all"><span class="logo">拾</span><span>拾页 <small>PAGE MEMORY</small></span></a>
-    <div class="workspace"><span class="avatar">我</span><span>我的记忆空间<small>本机 · 私人知识库</small></span><span class="workspace-dot"></span></div>
+    <div class="workspace" id="sync-workspace-btn" role="button" tabindex="0"><span class="avatar" id="sync-avatar">我</span><span><span id="sync-user-label">我的记忆空间</span><small id="sync-user-hint">本机 · 可选登录云同步</small></span><span class="workspace-dot"></span></div>
     <p class="nav-caption">我的知识库</p>
     <nav aria-label="内容导航">
       <button class="nav-item active" data-view="all"><span>▦</span>全部内容<em id="all-count">0</em></button>
@@ -70,6 +70,7 @@
   </dialog>
   <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
     <div class="dialog-heading"><div><p class="eyebrow">MAKE IT YOURS</p><h2 id="settings-title">设置与数据</h2></div><button id="settings-close" aria-label="关闭设置">×</button></div>
+    <section class="auto-mode-setting" id="sync-section"><strong>账号与云端同步 · 可选（免费送 100 条）</strong><p id="sync-status-copy">不登录也可在本机无限使用。登录后可跨设备同步最多 100 条网页（含正文与标签），本地仍无限保存。</p><div class="sync-actions"><button id="sync-login-btn" type="button" class="primary-button">使用 Google 登录（免费 100 条）</button><button id="sync-now-btn" type="button" class="secondary-button" hidden>立即同步</button><button id="sync-logout-btn" type="button" class="secondary-button" hidden>退出登录</button></div></section>
     <section class="auto-mode-setting"><strong>历史标签</strong><p id="settings-tab-copy"></p><button id="settings-open-tabs" type="button" class="secondary-button">管理历史标签 →</button></section>
     <section class="auto-mode-setting"><strong id="settings-mode">正在读取采集模式</strong><p id="settings-mode-copy"></p><button id="settings-enable-auto" type="button" class="primary-button" hidden>开启所有网站自动记录</button><button id="settings-disable-auto" type="button" class="secondary-button" hidden>关闭全站自动记录</button></section>
     <form id="settings-form">

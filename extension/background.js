@@ -2,6 +2,7 @@ import {uiText, uiHtml, initLanguage, currentLanguage} from "./i18n.js";
 import {DEFAULT_SETTINGS, canonicalUrl, isExcluded, mergeCapture, yesterdayKey, visitedOn} from "./core.js";
 import {allPages, mutatePage, deleteAllPages, saveTabMetadata} from "./db.js";
 import {welcomeGuidePage} from "./demo.js";
+import {SYNC_API_BASE, createRandomState, getSyncState, publicSyncState, pollLoginOnce, runCloudSync, logoutCloudSync} from "./sync.js";
 
 import {BETA_API_BASE} from "./beta-config.js";
 import {createBetaClient, betaPlatform} from "./beta-client.js";
@@ -210,6 +211,32 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     });
     if (message.type === "COLLECT_OPEN_TABS") return serializeWrite(() => collectOpenTabs(message.restoreDeleted === true));
     if (message.type === "STASH_WINDOW_TABS") return serializeWrite(() => stashWindowTabs(message.closeTabs === true));
+    if (message.type === "SYNC_STATUS") return {ok: true, state: publicSyncState(await getSyncState())};
+    if (message.type === "SYNC_START_LOGIN") {
+      const state = createRandomState();
+      await chrome.tabs.create({url: `${SYNC_API_BASE}/auth/google/start?state=${encodeURIComponent(state)}`});
+      return {ok: true, state};
+    }
+    if (message.type === "SYNC_POLL_LOGIN") {
+      const res = await pollLoginOnce(message.state);
+      if (res.status === "ready") {
+        await chrome.alarms.create("cloud-sync", {periodInMinutes: 15});
+        const synced = await runCloudSync();
+        chrome.runtime.sendMessage({type: "PAGE_SAVED"}).catch(() => {});
+        return {ok: true, status: "ready", user: res.user, sync: synced};
+      }
+      return {ok: true, status: res.status};
+    }
+    if (message.type === "SYNC_NOW") {
+      const synced = await runCloudSync();
+      if (synced.applied) chrome.runtime.sendMessage({type: "PAGE_SAVED"}).catch(() => {});
+      return synced;
+    }
+    if (message.type === "SYNC_LOGOUT") {
+      await chrome.alarms.clear("cloud-sync");
+      const next = await logoutCloudSync();
+      return {ok: true, state: next};
+    }
     if (message.type === "OPEN_SAVED_TAB") {
       const saved = (await allPages()).find((page) => page.id === message.id);
       if (!saved || !safeTabUrl(saved.url)) throw new Error(uiText("记录已删除或网址不可打开"));
@@ -302,3 +329,8 @@ chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === "daily-review"
 chrome.notifications.onClicked.addListener((id) => { if (id === "yesterday-review") chrome.tabs.create({url: chrome.runtime.getURL("app.html#yesterday")}); });
 
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === "beta-events") void beta.flush().catch(console.error); });
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "cloud-sync") {
+    void runCloudSync().then((res) => { if (res?.applied) chrome.runtime.sendMessage({type: "PAGE_SAVED"}).catch(() => {}); }).catch(console.error);
+  }
+});

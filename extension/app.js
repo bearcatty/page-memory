@@ -39,6 +39,38 @@ let resultKey = "";
 let welcomeDismissed = false;
 let onboardingDismissed = false;
 let reviewPromptState = {recalls: 0, dismissed: false};
+let syncState = {loggedIn: false, user: null, used: 0, quota: 100, lastSyncedAt: 0, skippedOverQuota: 0, lastError: ""};
+let syncPollTimer;
+function renderSyncUI() {
+  const logged = Boolean(syncState.loggedIn && syncState.user);
+  if ($("sync-user-label")) $("sync-user-label").textContent = logged ? (syncState.user.name || syncState.user.email) : uiText("我的记忆空间");
+  if ($("sync-user-hint")) $("sync-user-hint").textContent = logged ? uiHtml`云端已同步 ${syncState.used} / ${syncState.quota} 条` : uiText("本机 · 可选登录云同步");
+  if ($("sync-avatar")) $("sync-avatar").textContent = logged ? (syncState.user.name || syncState.user.email || "U").slice(0, 1).toUpperCase() : uiText("我");
+  if ($("sync-login-btn")) $("sync-login-btn").hidden = !extension || logged;
+  if ($("sync-now-btn")) $("sync-now-btn").hidden = !extension || !logged;
+  if ($("sync-logout-btn")) $("sync-logout-btn").hidden = !extension || !logged;
+  if ($("sync-status-copy")) {
+    if (!extension) {
+      $("sync-status-copy").textContent = uiText("普通网页仅预览管理页，请安装正式扩展后登录开启云同步。");
+    } else if (logged) {
+      const quotaNote = syncState.used >= syncState.quota ? uiText("（免费云端额度已满，本地仍无限保存）") : "";
+      const timeNote = syncState.lastSyncedAt ? uiHtml` · 上次同步 ${date(syncState.lastSyncedAt, true)}` : "";
+      $("sync-status-copy").textContent = uiHtml`已登录 ${syncState.user.email} · 云端 ${syncState.used} / ${syncState.quota} 条${quotaNote}${timeNote}`;
+    } else if (syncState.lastError === "session_expired") {
+      $("sync-status-copy").textContent = uiText("登录状态已过期，请重新登录以恢复跨设备同步（本机数据不受影响）。");
+    } else {
+      $("sync-status-copy").textContent = uiText("不登录也可在本机无限使用。登录后可跨设备同步最多 100 条网页（含正文与标签），本地仍无限保存。");
+    }
+  }
+}
+async function loadSyncState() {
+  if (!extension) { renderSyncUI(); return; }
+  try {
+    const res = await requestMessage({type: "SYNC_STATUS"});
+    if (res?.state) syncState = res.state;
+  } catch {}
+  renderSyncUI();
+}
 function renderReviewPrompt() {
   const el = $("review-prompt");
   if (el) el.hidden = !extension || demo || !shouldShowReviewPrompt(reviewPromptState);
@@ -139,6 +171,7 @@ async function loadSettings() {
     if (stored.welcomeDismissed === true) welcomeDismissed = true;
     if (stored.onboardingDismissed === true) onboardingDismissed = true;
     renderReviewPrompt();
+    await loadSyncState();
   } else {
     try { config = {...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem("preview-settings") || "{}")}; } catch {}
   }
@@ -685,6 +718,54 @@ function showSettings() {
   showStorageInfo(); updateModeUI(); if (!$("settings").open) $("settings").showModal();
 }
 $("settings-btn").onclick = showSettings;
+if ($("sync-workspace-btn")) {
+  $("sync-workspace-btn").onclick = showSettings;
+  $("sync-workspace-btn").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showSettings(); } };
+}
+if ($("sync-login-btn")) {
+  $("sync-login-btn").onclick = () => void guarded(async () => {
+    if (!extension || demo) { toast(uiText("请加载正式扩展并退出演示后登录")); return; }
+    clearInterval(syncPollTimer);
+    const start = await requestMessage({type: "SYNC_START_LOGIN"});
+    toast(uiText("已打开 Google 登录页，完成登录后将自动同步"));
+    let attempts = 0;
+    syncPollTimer = setInterval(() => {
+      attempts++;
+      if (attempts > 80) { clearInterval(syncPollTimer); return; }
+      void requestMessage({type: "SYNC_POLL_LOGIN", state: start.state}).then(async (res) => {
+        if (res?.status === "ready") {
+          clearInterval(syncPollTimer);
+          await loadSyncState();
+          await refresh();
+          toast(uiText("登录成功 ✓ 已开启免费 100 条云端同步"));
+        } else if (res?.status === "expired") {
+          clearInterval(syncPollTimer);
+        }
+      }).catch(() => {});
+    }, 1500);
+  });
+}
+if ($("sync-now-btn")) {
+  $("sync-now-btn").onclick = () => void guarded(async () => {
+    $("sync-now-btn").disabled = true;
+    try {
+      const res = await requestMessage({type: "SYNC_NOW"});
+      if (res?.state) syncState = res.state;
+      renderSyncUI();
+      await refresh();
+      toast(res?.ok ? uiHtml`云端同步完成 · 已同步 ${syncState.used} / ${syncState.quota} 条` : uiText("云端同步失败，请稍后重试"));
+    } finally { $("sync-now-btn").disabled = false; }
+  });
+}
+if ($("sync-logout-btn")) {
+  $("sync-logout-btn").onclick = () => void guarded(async () => {
+    clearInterval(syncPollTimer);
+    const res = await requestMessage({type: "SYNC_LOGOUT"});
+    if (res?.state) syncState = res.state;
+    renderSyncUI();
+    toast(uiText("已退出登录，本机数据全部保留"));
+  });
+}
 $("about-btn").onclick = showSettings;
 $("settings-close").onclick = () => $("settings").close();
 $("settings-form").onsubmit = (event) => {

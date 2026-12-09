@@ -30,6 +30,14 @@ export async function allPages() {
     request.onerror = () => reject(request.error);
   });
 }
+export async function allDeleted() {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction("deleted").objectStore("deleted").getAll();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
 export async function mutatePage(id, change, {capture = false, explicit = false} = {}) {
   const db = await openDatabase();
   const stopKey = await tabStopKey(id);
