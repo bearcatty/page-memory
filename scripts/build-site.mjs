@@ -61,7 +61,7 @@ function render({route="",title,description,content,noindex=false,language="zh-C
   let localized = language === "en" ? localizeSite(html,"en").replace('<html lang="zh-CN">','<html lang="en">').replaceAll(encodeURIComponent("拾页用户反馈"),encodeURIComponent("Shiye feedback")).replace('content="zh_CN"', 'content="en_US"') : html;
   if (language === "en") localized = localized.replace(/\b(href|src)="\/(?!\/)([^"#]*)/g, (all,attr,path) => /^(?:assets|downloads|api)\//.test(path) ? all : `${attr}="/en/${path}`);
   localized = localized.replace('rel="canonical"', 'hreflang="'+language+'" rel="canonical"');
-  if (!route) localized = localized.replace('</head>', homeAlternates(config.domain)+'</head>');
+  if (!route) localized = localized.replace('</head>', '<meta name="soloweave-verification" content="6ed776d8eff3a246a274569df69132c4">'+homeAlternates(config.domain)+'</head>');
   else if (route !== '404') localized = localized.replace('</head>', `<link rel="alternate" hreflang="zh-CN" href="${config.domain}/${route && route!=="404" ? route+"/" : ""}"><link rel="alternate" hreflang="en" href="${config.domain}/en/${route && route!=="404" ? route+"/" : ""}">${xDefault}</head>`);
   localized = base === "/" ? localized : localized.replace(/\b(href|src)="\/(?!\/)/g, `$1="${base}`);
   return localized.replaceAll('@@LANG_ZH@@',`${base}${route && route!=="404" ? route+"/" : ""}`).replaceAll('@@LANG_EN@@',`${base}en/${route && route!=="404" ? route+"/" : ""}`);
