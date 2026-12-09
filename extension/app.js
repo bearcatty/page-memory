@@ -95,6 +95,9 @@ async function requestMessage(message) {
   if (!response?.ok) throw new Error(localizeMessage(response?.error) || uiText("扩展后台未响应，请重新加载扩展后重试"));
   return response;
 }
+function shouldHideOnboarding() {
+  return !extension || demo || view === "tabs" || hostGranted || config.tabMemoryEnabled || onboardingDismissed || records.length >= 3;
+}
 function updateModeUI() {
   const state = !extension ? uiText("管理页演示") : !hostStatusKnown ? uiText("采集状态暂不可用") : config.paused ? hostGranted ? uiText("自动记录 · 已暂停") : uiText("点击保存 · 已暂停") : hostGranted ? uiText("全站自动记录已开启") : uiText("点击插件保存当前页");
   $("capture-label").textContent = state;
@@ -106,13 +109,14 @@ function updateModeUI() {
   $("settings-mode-copy").textContent = !extension ? uiText("普通网页仅预览管理页，没有采集权限。请加载正式扩展后开启。") : config.paused ? hostGranted ? uiText("网站权限已授予，保存仍暂停。明确开启「允许保存网页」并保存设置，或点击左下角继续，才会恢复自动记录。") : uiText("点击保存已暂停。授予网站权限也会保留暂停；点击继续后才恢复。") : hostGranted ? uiText("已经授予网站权限。关闭全站自动会撤销该权限，恢复点击采集；现有记录保留。") : uiText("安装后不默认读取所有网站。点击下方按钮授权后，前台浏览即可自动保存。");
   $("settings-enable-auto").hidden = !extension || hostGranted;
   $("settings-disable-auto").hidden = !extension || !hostGranted;
-  $("onboarding").hidden = !extension || demo || view === "tabs" || hostGranted || config.tabMemoryEnabled || onboardingDismissed;
+  $("onboarding").hidden = shouldHideOnboarding();
   $("settings-tab-copy").textContent = config.tabMemoryEnabled ? config.paused ? uiText("历史标签已开启，但全局暂停中；明确继续后才收录。关闭历史标签不会撤销正文授权。") : uiText("历史标签已开启，仅记录元数据；关闭不会撤销正文授权。") : uiText("历史标签默认关闭，可在历史标签入口主动开启，无需全站正文授权。");
   renderWelcome();
 }
 function renderWelcome() {
   $("welcome").classList.toggle("demo-notice", demo);
-  $("welcome").hidden = !demo && welcomeDismissed;
+  const onboardingVisible = !$("onboarding").hidden;
+  $("welcome").hidden = !demo && !config.paused && (welcomeDismissed || onboardingVisible);
   if (demo) {
     $("welcome-title").textContent = uiText("管理页演示 · 示例内容");
     $("welcome-copy").textContent = extension ? uiText("演示数据不会写入知识库。点击右侧 × 返回真实记录。") : uiText("这是管理页预览。加载 Chrome 扩展并授权后，才会保存你浏览的网页。");
@@ -129,9 +133,11 @@ function renderWelcome() {
 }
 async function loadSettings() {
   if (extension) {
-    const [stored, access] = await Promise.all([chrome.storage.local.get(["settings", "reviewPrompt"]), chrome.permissions.contains({origins: HOST_ORIGINS}).then((granted) => ({granted, known: true})).catch(() => ({granted: false, known: false}))]);
+    const [stored, access] = await Promise.all([chrome.storage.local.get(["settings", "reviewPrompt", "welcomeDismissed", "onboardingDismissed"]), chrome.permissions.contains({origins: HOST_ORIGINS}).then((granted) => ({granted, known: true})).catch(() => ({granted: false, known: false}))]);
     config = {...DEFAULT_SETTINGS, ...stored.settings}; hostGranted = access.granted; hostStatusKnown = access.known;
     if (stored.reviewPrompt && typeof stored.reviewPrompt === "object") reviewPromptState = stored.reviewPrompt;
+    if (stored.welcomeDismissed === true) welcomeDismissed = true;
+    if (stored.onboardingDismissed === true) onboardingDismissed = true;
     renderReviewPrompt();
   } else {
     try { config = {...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem("preview-settings") || "{}")}; } catch {}
@@ -337,8 +343,8 @@ async function render() {
   $("archive-count").textContent = records.filter((r) => r.archived).length;
   $("yesterday-count").textContent = records.filter((r) => !r.archived && visitedOn(r, yesterdayKey())).length;
   $("result-label").textContent = query ? uiHtml`搜索「${query}」` : topic ? uiHtml`${topicCaption(topic)} · 相关内容` : view === "yesterday" ? uiText("昨天留下的内容") : uiText("你的阅读记录");
+  $("onboarding").hidden = shouldHideOnboarding();
   renderTopics(); renderDigest(); renderWelcome();
-  $("onboarding").hidden = !extension || demo || view === "tabs" || hostGranted || config.tabMemoryEnabled || onboardingDismissed;
   let pages;
   $("search-warning").hidden = !query || !workerFailed;
   if (invalidRange) pages = [];
@@ -499,10 +505,18 @@ $("grid-btn").onclick = () => setLayout(false);
 $("list-btn").onclick = () => setLayout(true);
 $("dismiss-welcome").onclick = () => {
   if (demo && extension) { demo = false; records = []; demoWasCleared = false; void guarded(refresh); }
-  else { welcomeDismissed = true; $("welcome").hidden = true; }
+  else {
+    welcomeDismissed = true; $("welcome").hidden = true;
+    if (extension) void chrome.storage.local.set({welcomeDismissed: true}).catch(() => {});
+  }
 };
 $("demo-btn").onclick = () => { demo = true; records = demoPages(); demoWasCleared = false; selectedId = undefined; syncSearchRecords(); updateModeUI(); render(); };
-$("keep-manual").onclick = () => { onboardingDismissed = true; $("onboarding").hidden = true; toast(uiText("点击工具栏「拾页」即可保存当前网页；在设置中可随时开启自动记录")); };
+$("keep-manual").onclick = () => {
+  onboardingDismissed = true; $("onboarding").hidden = true;
+  if (extension) void chrome.storage.local.set({onboardingDismissed: true}).catch(() => {});
+  renderWelcome();
+  toast(uiText("点击工具栏「拾页」即可保存当前网页；在设置中可随时开启自动记录"));
+};
 // Permission request is created synchronously in the actual button handler.
 function enableAutomatic() {
   if (!extension) { toast(uiText("加载正式扩展后才能授权采集")); return; }
