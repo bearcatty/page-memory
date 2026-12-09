@@ -477,5 +477,13 @@ export const DE = {
   "登录成功 ✓ 已开启免费 100 条云端同步": "Angemeldet ✓ Kostenloser 100-Seiten-Sync aktiv",
   "云端同步完成 · 已同步 {0} / {1} 条": "Sync fertig · {0} / {1} Seiten synchronisiert",
   "云端同步失败，请稍后重试": "Sync fehlgeschlagen, bitte später erneut versuchen",
-  "已退出登录，本机数据全部保留": "Abgemeldet. Alle lokalen Daten bleiben erhalten."
+  "已退出登录，本机数据全部保留": "Abgemeldet. Alle lokalen Daten bleiben erhalten.",
+  "● 仅存本机 · 登录免费同步 100 页": "● Nur lokal · Anmelden für 100 Gratis-Seiten",
+  "☁ 已登录 · 云端 {0} / {1} 条": "☁ Angemeldet · {0} / {1} synchronisiert",
+  "同步中…": "Synchronisiere…",
+  "正在与云端同步…": "Mit Cloud synchronisieren…",
+  "✓ 已同步 · 云端 {0} / {1} 条": "✓ Synchronisiert · {0} / {1} Seiten",
+  "☁ 登录免费跨端同步 100 页 →": "☁ Anmelden für 100 gratis Cloud-Seiten →",
+  "☁ 已登录 · 云端 {0} / {1} 条（点击同步）": "☁ Cloud {0} / {1} (klicken zum Sync)",
+  "☁ 正在同步…": "☁ Synchronisiere…"
 };

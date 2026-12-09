@@ -5,7 +5,7 @@ await initLanguage();
 localizeInitialDocument();
 const $ = (id) => document.getElementById(id);
 const origins = ["http://*/*", "https://*/*"];
-let config, hostGranted = false, busy = false, cachedPages = [], lastMatches = [];
+let config, hostGranted = false, busy = false, cachedPages = [], lastMatches = [], syncState = {loggedIn: false, used: 0, quota: 100};
 function message(text) { $("current-status").textContent = text; }
 function renderQuickResults() {
   const input = $("quick-search");
@@ -75,6 +75,17 @@ async function refresh() {
       : hostGranted ? uiText("尚未保存，前台停留片刻；也可立即保存") : uiText("点击保存当前页，或开启自动记录");
   } catch { text = uiText("此页面无法采集，请打开普通网页"); }
   $("privacy").href = currentLanguage() !== "zh-CN" && currentLanguage() !== "zh-TW" ? "https://shiye.app/en/privacy/" : "https://shiye.app/privacy/";
+  try {
+    const sr = await chrome.runtime.sendMessage({type: "SYNC_STATUS"});
+    if (sr?.state) syncState = sr.state;
+  } catch {}
+  if ($("popup-sync")) {
+    const logged = Boolean(syncState?.loggedIn && syncState?.user);
+    $("popup-sync").textContent = logged
+      ? uiHtml`☁ 已登录 · 云端 ${syncState.used} / ${syncState.quota} 条（点击同步）`
+      : uiText("☁ 登录免费跨端同步 100 页 →");
+    $("popup-sync").classList?.toggle?.("synced", logged);
+  }
   message(config.paused ? uiText("已停止保存，点击继续可恢复") : text);
   renderQuickResults();
 }
@@ -121,6 +132,20 @@ if ($("quick-search")) {
   };
 }
 $("open").onclick = () => void perform(async () => { await chrome.tabs.create({url: chrome.runtime.getURL("app.html")}); window.close(); });
+if ($("popup-sync")) {
+  $("popup-sync").onclick = () => void perform(async () => {
+    if (syncState?.loggedIn) {
+      $("popup-sync").textContent = uiText("☁ 正在同步…");
+      const res = await chrome.runtime.sendMessage({type: "SYNC_NOW"});
+      if (res?.state) syncState = res.state;
+      await refresh();
+      message(res?.ok ? uiHtml`✓ 已同步 · 云端 ${syncState.used} / ${syncState.quota} 条` : uiText("云端同步失败，请稍后重试"));
+    } else {
+      await chrome.tabs.create({url: chrome.runtime.getURL("app.html#sync")});
+      window.close();
+    }
+  });
+}
 $("history").onclick = () => void perform(async () => { await chrome.tabs.create({url: chrome.runtime.getURL("app.html#tabs")}); window.close(); });
 $("pause").onclick = () => void perform(async () => { await chrome.storage.local.set({settings: {...config, paused: !config.paused}}); await refresh(); });
 $("grant").onclick = () => {

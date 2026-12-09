@@ -27,7 +27,7 @@
     </div>
   </aside>
   <main>
-    <header class="topbar"><span id="breadcrumb">知识库 <span>/</span> 全部内容</span><div><span class="local-label">● 浏览记录仅存本机</span><button class="avatar top-avatar" id="about-btn" aria-label="查看产品说明">我</button></div></header>
+    <header class="topbar"><span id="breadcrumb">知识库 <span>/</span> 全部内容</span><div><button id="topbar-sync-btn" class="topbar-sync-btn" type="button">● 仅存本机 · 登录免费同步 100 页</button><button class="avatar top-avatar" id="about-btn" aria-label="查看产品说明">我</button></div></header>
     <section class="content">
       <div class="page-heading"><div><p class="eyebrow">YOUR PERSONAL KNOWLEDGE</p><h1 id="page-title">每一次阅读，都值得留住<span>.</span></h1><p id="page-subtitle">保存读过的网页，在需要时找回内容与访问时间。</p></div><button id="review-btn" class="primary-button">◷ 昨日回顾</button></div>
       <div class="welcome" id="welcome"><span class="welcome-icon">✦</span><div><strong id="welcome-title">让阅读自然成为记忆</strong><p id="welcome-copy">默认点击插件保存当前页。开启全站自动后，前台浏览网页即可保存。</p></div><button id="dismiss-welcome" aria-label="关闭提示">×</button></div>
@@ -70,7 +70,7 @@
   </dialog>
   <dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
     <div class="dialog-heading"><div><p class="eyebrow">MAKE IT YOURS</p><h2 id="settings-title">设置与数据</h2></div><button id="settings-close" aria-label="关闭设置">×</button></div>
-    <section class="auto-mode-setting" id="sync-section"><strong>账号与云端同步 · 可选（免费送 100 条）</strong><p id="sync-status-copy">不登录也可在本机无限使用。登录后可跨设备同步最多 100 条网页（含正文与标签），本地仍无限保存。</p><div class="sync-actions"><button id="sync-login-btn" type="button" class="primary-button">使用 Google 登录（免费 100 条）</button><button id="sync-now-btn" type="button" class="secondary-button" hidden>立即同步</button><button id="sync-logout-btn" type="button" class="secondary-button" hidden>退出登录</button></div></section>
+    <section class="auto-mode-setting" id="sync-section"><strong>账号与云端同步 · 可选（免费送 100 条）</strong><p id="sync-status-copy">不登录也可在本机无限使用。登录后可跨设备同步最多 100 条网页（含正文与标签），本地仍无限保存。</p><div id="sync-quota-bar" class="sync-quota-bar" hidden><div id="sync-quota-fill"></div></div><div class="sync-actions"><button id="sync-login-btn" type="button" class="primary-button">使用 Google 登录（免费 100 条）</button><button id="sync-now-btn" type="button" class="secondary-button" hidden>立即同步</button><button id="sync-logout-btn" type="button" class="secondary-button" hidden>退出登录</button><span id="sync-inline-feedback" class="sync-inline-feedback" role="status" aria-live="polite"></span></div></section>
     <section class="auto-mode-setting"><strong>历史标签</strong><p id="settings-tab-copy"></p><button id="settings-open-tabs" type="button" class="secondary-button">管理历史标签 →</button></section>
     <section class="auto-mode-setting"><strong id="settings-mode">正在读取采集模式</strong><p id="settings-mode-copy"></p><button id="settings-enable-auto" type="button" class="primary-button" hidden>开启所有网站自动记录</button><button id="settings-disable-auto" type="button" class="secondary-button" hidden>关闭全站自动记录</button></section>
     <form id="settings-form">

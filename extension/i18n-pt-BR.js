@@ -477,5 +477,13 @@ export const PT_BR = {
   "登录成功 ✓ 已开启免费 100 条云端同步": "Conectado ✓ Sincronização grátis de 100 páginas ativa",
   "云端同步完成 · 已同步 {0} / {1} 条": "Sincronização concluída · {0} / {1} páginas",
   "云端同步失败，请稍后重试": "Falha ao sincronizar, tente novamente mais tarde",
-  "已退出登录，本机数据全部保留": "Desconectado. Todos os dados locais permanecem no dispositivo."
+  "已退出登录，本机数据全部保留": "Desconectado. Todos os dados locais permanecem no dispositivo.",
+  "● 仅存本机 · 登录免费同步 100 页": "● Só local · Entrar (100 páginas grátis)",
+  "☁ 已登录 · 云端 {0} / {1} 条": "☁ Conectado · {0} / {1} na nuvem",
+  "同步中…": "Sincronizando…",
+  "正在与云端同步…": "Sincronizando com a nuvem…",
+  "✓ 已同步 · 云端 {0} / {1} 条": "✓ Sincronizado · {0} / {1} páginas",
+  "☁ 登录免费跨端同步 100 页 →": "☁ Entrar para 100 páginas grátis na nuvem →",
+  "☁ 已登录 · 云端 {0} / {1} 条（点击同步）": "☁ Nuvem {0} / {1} (clique para sincronizar)",
+  "☁ 正在同步…": "☁ Sincronizando…"
 };

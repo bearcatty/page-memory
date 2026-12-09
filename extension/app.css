@@ -12,3 +12,10 @@
 .language-setting{display:flex;align-items:center;gap:.5rem;justify-content:flex-end;font-size:12px;padding:.4rem .8rem;min-width:0}.language-setting select{max-width:180px;padding:.25rem;border:1px solid #ddd;border-radius:6px;background:white;color:#292735}html:not([lang="zh-CN"]):not([lang="zh-TW"]) button,html:not([lang="zh-CN"]):not([lang="zh-TW"]) label{overflow-wrap:anywhere;white-space:normal;max-width:100%}html:not([lang="zh-CN"]):not([lang="zh-TW"]) .card-tags{flex-wrap:wrap}
 
 .workspace{cursor:pointer}.workspace:hover{border-color:#d4ccf2;background:#faf8ff}.sync-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+
+.topbar-sync-btn{font-size:11px;color:#6f6280;background:#f6f3fb;border:1px solid #e6dff6;border-radius:999px;padding:6px 12px;cursor:pointer;transition:background .15s,border-color .15s}
+.topbar-sync-btn:hover{background:#eeebfc;border-color:#cfc5f2;color:#5445c4}
+.topbar-sync-btn.synced{background:#eef8f3;border-color:#cde8db;color:#2c6e52}
+.sync-quota-bar{height:6px;background:#e8e2f5;border-radius:999px;overflow:hidden;margin:0 0 12px}
+#sync-quota-fill{height:100%;width:0;background:linear-gradient(90deg,#7464e9,#69aa8e);border-radius:999px;transition:width .25s ease}
+.sync-inline-feedback{font-size:11px;color:#3d7a5e;font-weight:500}

@@ -46,6 +46,18 @@ function renderSyncUI() {
   if ($("sync-user-label")) $("sync-user-label").textContent = logged ? (syncState.user.name || syncState.user.email) : uiText("我的记忆空间");
   if ($("sync-user-hint")) $("sync-user-hint").textContent = logged ? uiHtml`云端已同步 ${syncState.used} / ${syncState.quota} 条` : uiText("本机 · 可选登录云同步");
   if ($("sync-avatar")) $("sync-avatar").textContent = logged ? (syncState.user.name || syncState.user.email || "U").slice(0, 1).toUpperCase() : uiText("我");
+  if ($("about-btn")) $("about-btn").textContent = logged ? (syncState.user.name || syncState.user.email || "U").slice(0, 1).toUpperCase() : uiText("我");
+  if ($("topbar-sync-btn")) {
+    $("topbar-sync-btn").textContent = logged
+      ? uiHtml`☁ 已登录 · 云端 ${syncState.used} / ${syncState.quota} 条`
+      : uiText("● 仅存本机 · 登录免费同步 100 页");
+    $("topbar-sync-btn").classList.toggle("synced", logged);
+  }
+  if ($("sync-quota-bar") && $("sync-quota-fill")) {
+    $("sync-quota-bar").hidden = !logged;
+    const pct = syncState.quota > 0 ? Math.min(100, Math.round((syncState.used / syncState.quota) * 100)) : 0;
+    $("sync-quota-fill").style.width = `${pct}%`;
+  }
   if ($("sync-login-btn")) $("sync-login-btn").hidden = !extension || logged;
   if ($("sync-now-btn")) $("sync-now-btn").hidden = !extension || !logged;
   if ($("sync-logout-btn")) $("sync-logout-btn").hidden = !extension || !logged;
@@ -745,16 +757,25 @@ if ($("sync-login-btn")) {
     }, 1500);
   });
 }
+if ($("topbar-sync-btn")) $("topbar-sync-btn").onclick = showSettings;
 if ($("sync-now-btn")) {
   $("sync-now-btn").onclick = () => void guarded(async () => {
     $("sync-now-btn").disabled = true;
+    const origText = $("sync-now-btn").textContent;
+    $("sync-now-btn").textContent = uiText("同步中…");
+    if ($("sync-inline-feedback")) $("sync-inline-feedback").textContent = uiText("正在与云端同步…");
     try {
       const res = await requestMessage({type: "SYNC_NOW"});
       if (res?.state) syncState = res.state;
       renderSyncUI();
       await refresh();
-      toast(res?.ok ? uiHtml`云端同步完成 · 已同步 ${syncState.used} / ${syncState.quota} 条` : uiText("云端同步失败，请稍后重试"));
-    } finally { $("sync-now-btn").disabled = false; }
+      const msg = res?.ok ? uiHtml`✓ 已同步 · 云端 ${syncState.used} / ${syncState.quota} 条` : uiText("云端同步失败，请稍后重试");
+      if ($("sync-inline-feedback")) $("sync-inline-feedback").textContent = msg;
+      toast(msg);
+    } finally {
+      $("sync-now-btn").textContent = origText;
+      $("sync-now-btn").disabled = false;
+    }
   });
 }
 if ($("sync-logout-btn")) {
@@ -834,4 +855,4 @@ if (extension) {
   chrome.permissions.onAdded.addListener(() => void guarded(loadSettings));
   chrome.permissions.onRemoved.addListener(() => void guarded(loadSettings));
 }
-await guarded(async () => { await loadSettings(); await refresh(); });
+await guarded(async () => { await loadSettings(); await refresh(); if (location.hash === "#sync") showSettings(); });

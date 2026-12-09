@@ -826,5 +826,13 @@ export const EN = {
   "登录成功 ✓ 已开启免费 100 条云端同步": "Signed in ✓ Free 100-page cloud sync enabled",
   "云端同步完成 · 已同步 {0} / {1} 条": "Cloud sync complete · {0} / {1} pages synced",
   "云端同步失败，请稍后重试": "Cloud sync failed, please try again later",
-  "已退出登录，本机数据全部保留": "Signed out. All local data stays on your device."
+  "已退出登录，本机数据全部保留": "Signed out. All local data stays on your device.",
+  "● 仅存本机 · 登录免费同步 100 页": "● Local only · Sign in for 100 free synced pages",
+  "☁ 已登录 · 云端 {0} / {1} 条": "☁ Signed in · {0} / {1} synced",
+  "同步中…": "Syncing…",
+  "正在与云端同步…": "Syncing with cloud…",
+  "✓ 已同步 · 云端 {0} / {1} 条": "✓ Synced · {0} / {1} pages in cloud",
+  "☁ 登录免费跨端同步 100 页 →": "☁ Sign in for 100 free synced pages →",
+  "☁ 已登录 · 云端 {0} / {1} 条（点击同步）": "☁ Cloud {0} / {1} synced (click to sync)",
+  "☁ 正在同步…": "☁ Syncing…"
 };
